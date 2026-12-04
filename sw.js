@@ -56,7 +56,7 @@ self.addEventListener('fetch', event => {
   }
   // Entur data is realtime and POSTed — never serve it from cache
   if (url.hostname.endsWith('entur.io') || event.request.method !== 'GET') return;
-  if (url.pathname.includes('/entur/')) return; // added
+  if (url.pathname.includes('/entur/')) { event.respondWith(fetch(event.request, { cache: 'no-cache' })); return; } // added
 
   event.respondWith(
     caches.match(event.request).then(cached => {
