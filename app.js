@@ -1,4 +1,5 @@
 // R-Map — Oslo public transport map (Mapbox GL + Entur open data)
+import { sheetGreeting, SHEET_TEXT, SWAP_BUTTON_HTML } from './entur/sheet.js'; // added
 
 // ── PWA: register service worker (skipped inside Cordova) ──────────────────
 if (!window.cordova && 'serviceWorker' in navigator) {
@@ -119,25 +120,29 @@ function renderTravel(){
         <div class="sheet__grab"></div>
 
         <div class="sheet__content">
-          <div class="sheet__greeting">${getGreeting()}</div>
+          <!-- <div class="sheet__greeting">${getGreeting()}</div> -->
+          <div class="sheet__greeting">${sheetGreeting(getGreeting())}</div> <!-- added -->
 
           <div class="finder" id="finder">
             <div class="sheet-bkgd"></div>
             <div class="finder__tabs" role="tablist" aria-label="Travel options">
               <button class="finder__tab is-active" role="tab" aria-selected="true" data-tab="journey">Find journey</button>
-              <button class="finder__tab" role="tab" aria-selected="false" data-tab="departures">See departures</button>
+              <!-- <button class="finder__tab" role="tab" aria-selected="false" data-tab="departures">See departures</button> -->
+              <button class="finder__tab" role="tab" aria-selected="false" data-tab="departures">${SHEET_TEXT.departuresTab}</button> <!-- added -->
             </div>
 
             <!-- Panel: Find journey -->
             <div class="finder__panel is-active" role="tabpanel" data-panel="journey">
               <div class="finder-grid">
                 <div class="finder-label">From</div>
-                <input class="finder-input" id="fromInput" type="text" placeholder="Your location" autocomplete="off" inputmode="text">
+                <!-- <input class="finder-input" id="fromInput" type="text" placeholder="Your location" autocomplete="off" inputmode="text"> -->
+                <input class="finder-input" id="fromInput" type="text" placeholder="${SHEET_TEXT.fromPlaceholder}" autocomplete="off" inputmode="text"> <!-- added -->
 
                 <div class="finder-sep"></div>
 
                 <div class="finder-label">To</div>
                 <input class="finder-input" id="toInput" type="text" placeholder="Destination" autocomplete="off" inputmode="text">
+                ${SWAP_BUTTON_HTML} <!-- added -->
               </div>
             </div>
 
@@ -151,7 +156,8 @@ function renderTravel(){
           </div>
 
 
-          <div class="section-h">Favorites</div>
+          <!-- <div class="section-h">Favorites</div> -->
+          <div class="section-h">${SHEET_TEXT.favourites}</div> <!-- added -->
           <button class="tile" id="tileAddFav">
             <img class="tile__icon-left" src="icons/pick_up_houses.svg" alt="" decoding="async">
             <div class="tile__main">

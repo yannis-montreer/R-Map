@@ -40,37 +40,30 @@ export function lowerSheetOnFirstTap(map) {
 }
 
 // ── Look of the sheet (styles in entur/sheet.css) ──────────────────────────
-// app.js renders the sheet; these are the text changes and the swap button, applied
-// once each time it is rendered.
+// app.js imports these (it is bundled with esbuild) and uses them in the sheet's HTML,
+// so the sheet is drawn right from the start.
 
-const SWAP_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M8 19V5M4 9l4-4 4 4"/><path d="M16 5v14M12 15l4 4 4-4"/></svg>`;
-
-export function restyleSheet() {
-  const finder = document.getElementById('finder');
-  if (!finder || finder.dataset.rmStyled) return;
-  finder.dataset.rmStyled = '1';
-
-  const greeting = document.querySelector('.sheet__greeting');
-  if (greeting && GREETING_NAME && !greeting.textContent.includes(',')) {
-    greeting.textContent = `${greeting.textContent}, ${GREETING_NAME}`;
-  }
-  const depTab = finder.querySelector('.finder__tab[data-tab="departures"]');
-  if (depTab) depTab.textContent = 'View departures';
-  const from = document.getElementById('fromInput');
-  if (from) from.placeholder = 'Starting point';
-  for (const h of document.querySelectorAll('.sheet .section-h')) {
-    if (h.textContent.trim() === 'Favorites') h.textContent = 'Favourites';
-  }
-  // Swap From / To: the button only, its action comes later.
-  const grid = finder.querySelector('.finder__panel[data-panel="journey"] .finder-grid');
-  if (grid && !grid.querySelector('.finder-swap')) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'finder-swap';
-    b.setAttribute('aria-label', 'Swap from and to');
-    b.innerHTML = SWAP_SVG;
-    grid.appendChild(b);
-  }
+// The stylesheet: added once, as soon as this file is loaded (by app.js or entur/map.js).
+if (typeof document !== 'undefined' && !document.getElementById('rm-sheet-css')) {
+  const link = document.createElement('link');
+  link.id = 'rm-sheet-css';
+  link.rel = 'stylesheet';
+  link.href = 'entur/sheet.css';   // relative to index.html
+  document.head.appendChild(link);
 }
+
+/** "Good afternoon" → "Good afternoon, Yannis" (config GREETING_NAME; '' = no name). */
+export const sheetGreeting = base => (GREETING_NAME ? `${base}, ${GREETING_NAME}` : base);
+
+export const SHEET_TEXT = {
+  departuresTab: 'View departures',
+  fromPlaceholder: 'Starting point',
+  favourites: 'Favourites',
+};
+
+/** Swap From / To button, right of the two fields. No action yet (comes later). */
+export const SWAP_BUTTON_HTML = `<button type="button" class="finder-swap" aria-label="Swap from and to">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M8 19V5M4 9l4-4 4 4"/><path d="M16 5v14M12 15l4 4 4-4"/></svg>
+</button>`;
