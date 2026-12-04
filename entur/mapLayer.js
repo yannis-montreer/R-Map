@@ -19,6 +19,7 @@
 import { ENTUR_ATTRIBUTION, SHOW_ZOOM, VEHICLE_FILTER } from './config.js';
 import { createStopsService, fetchStopDetails } from './stops.js';
 import { createVehicleFeed } from './vehicles.js';
+import { fetchTripCalls, prepareTrip, estimatePosition } from './estimate.js';
 import { fetchServiceJourneyRoute, fetchLineRoute } from './routes.js';
 import {
   normalizeMode, modeColour, makeIcon, modeGlyphUrl, PIXEL_RATIO, MODE_ORDER, PILL_HALF_HEIGHT,
@@ -47,6 +48,12 @@ const FAV_KEY = 'rmap.favouriteLines.v2';
 // event, the moment the phone buzzes; its delay follows Settings > Accessibility >
 // Touch & hold delay). iPhone sends no such event, so a timer stands in there.
 const IS_MAPLIBRE = typeof window !== 'undefined' && !!window.maplibregl && window.mapboxgl === window.maplibregl;   // test page
+const LIVE_TEXT = {
+  live: '<i class="rm-live"></i>Live position',
+  estimate: '<i class="rm-est"></i>Estimated position',
+  waiting: '<i class="rm-est"></i>Estimated position · not departed yet',
+  none: 'No position',
+};
 // Tapping a line zooms out to show its route, but never further than this.
 const ROUTE_MIN_ZOOM = 12.5;
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
@@ -165,6 +172,25 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   let routeShown = false;
   let routeLineId = null;      // vehicles of this line are shown while its route is
   let routeSjId = null;        // ...or only this trip's vehicle, for a tapped departure
+  let est = null;              // estimated position of that trip when it has no live GPS
+
+  // Estimate: the trip's timetable with live delays, refreshed every 30 s; the map is
+  // redrawn every second so the vehicle creeps along the route.
+  function startEstimate(sjId, coords, mode, code) {
+    stopEstimate();
+    const e = est = { sjId, mode, code, trip: null, timers: [] };
+    const load = () => fetchTripCalls(sjId).then(calls => {
+      if (est !== e) return;
+      e.trip = prepareTrip(calls, coords);
+      kick();
+    }).catch(err => console.warn('[rmap] estimate:', err.message || err));
+    load();
+    e.timers.push(setInterval(load, 30000), setInterval(kick, 1000));
+  }
+  function stopEstimate() {
+    if (est) est.timers.forEach(clearInterval);
+    est = null;
+  }
 
   const stops = createStopsService({
     minZoom: minStopZoom,
@@ -292,6 +318,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
         'icon-pitch-alignment': 'map',
         'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 13, 0.85, 16, 1],
       }),
+      paint: { 'icon-opacity': ['case', ['==', ['get', 'estimated'], true], 0.75, 1] },   // estimate: a bit faded
     });
     map.addLayer({
       id: L.vehicleCode, type: 'symbol', source: SRC.vehicles, minzoom: 10,
@@ -381,6 +408,16 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     raf = 0;
     if (disposed) return;
     const fc = feed.toGeoJSON(now);
+    // The chosen trip without live GPS: add its estimated position as a vehicle.
+    const live = !!routeSjId && fc.features.some(f => f.properties.serviceJourneyId === routeSjId);
+    const guess = !live && est && est.trip && est.sjId === routeSjId ? estimatePosition(est.trip) : null;
+    if (guess) {
+      fc.features.push({
+        type: 'Feature', id: 'estimate', geometry: { type: 'Point', coordinates: [guess.lon, guess.lat] },
+        properties: { id: 'estimate', mode: est.mode, bearing: guess.bearing, publicCode: est.code || '',
+                      serviceJourneyId: routeSjId, estimated: true },
+      });
+    }
     let selected = null;
     for (const f of fc.features) {
       const p = f.properties;
@@ -393,8 +430,8 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     // Small stop card on a departure's route: say whether that trip has a live position.
     const c = selection && selection.compact;
     if (c && routeSjId) {
-      const live = fc.features.some(f => f.properties.serviceJourneyId === routeSjId);
-      if (c.live !== live) { c.live = live; renderStop(); }
+      const status = live ? 'live' : guess ? (guess.state === 'waiting' ? 'waiting' : 'estimate') : 'none';
+      if (c.live !== status) { c.live = status; renderStop(); }
     }
 
     if (selection && selection.kind === 'vehicle') {
@@ -468,6 +505,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     routeShown = false;
     routeLineId = null;
     routeSjId = null;
+    stopEstimate();
     setData(SRC.routeLine, EMPTY());
     setData(SRC.routeStops, EMPTY());
     applyStopVisibility();
@@ -494,6 +532,10 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     routeShown = true;
     routeLineId = r.meta.lineId || null;
     routeSjId = r.meta.serviceJourneyId || null;   // set for a departure, not for a whole line
+    if (routeSjId) {
+      const shape = line.features.length === 1 ? line.features[0].geometry.coordinates : null;
+      startEstimate(routeSjId, shape, mode, r.meta.publicCode);
+    }
     applyStopVisibility();
     // The full card would hide the route: shrink it to the stop name + the line shown.
     if (selection && selection.kind === 'stop' && selection.details) {
@@ -549,7 +591,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       popup.setHTML(`<div class="rm-pop rm-pop--compact" data-expand="1" title="Show departures">
         <div class="rm-pop__title">${esc(d.name)}</div>
         <div class="rm-pop__route">${badge(c.mode, c.code)}<span>${esc(c.dest)}</span></div>
-        ${c.sj && c.live != null ? `<div class="rm-pop__live">${c.live ? '<i class="rm-live"></i>Live position' : 'No live position'}</div>` : ''}
+        ${c.sj && c.live != null ? `<div class="rm-pop__live">${LIVE_TEXT[c.live] || ''}</div>` : ''}
       </div>`);
       return;
     }
@@ -696,6 +738,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     switch (f.layer.id) {
       case L.vehicles:
       case L.vehicleCode:
+        if (f.properties.estimated) break;   // an estimate has no vehicle details to show
         selectVehicle(f.properties, coords);
         break;
       case L.clusters: {
