@@ -28,6 +28,9 @@ export const RUTER_REGION = { minLat: 59.45, minLon: 10.05, maxLat: 60.45, maxLo
 // default is every operator inside the Ruter region. Ruter only: { codespaceId: 'RUT' }.
 export const VEHICLE_FILTER = { boundingBox: RUTER_REGION };
 
+// Debug: show the current zoom level at the top right of the map. Set to false to hide it.
+export const SHOW_ZOOM = true;
+
 // Shown in the map's attribution control.
 export const ENTUR_ATTRIBUTION =
   'Transit data © <a href="https://entur.no" target="_blank" rel="noopener">Entur</a> / Ruter, ' +

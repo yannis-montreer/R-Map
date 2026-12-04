@@ -7,14 +7,15 @@
 //                 stations show the dark pill with mode glyphs
 //   zoom 15.5+    a coloured tile per mode with the name underneath (metro stations
 //                 keep the dark pill, now with the name)
-// Vehicles: a disc in the mode colour with a pointer for the direction of travel,
-//   line number on top, gliding between updates.
+// Vehicles: hidden on the general view. Once a line, departure or vehicle is selected,
+//   that line's vehicles show as a disc in the mode colour with a pointer for the
+//   direction of travel, line number on top, gliding between updates.
 // Selecting a stop opens a popup (lines + next departures). A line or departure in it,
 //   or a vehicle, draws that route in the mode colour; clicking empty map clears it.
 //
 // Colours: bus red, train dark blue, metro orange, boat purple, tram light blue.
 
-import { ENTUR_ATTRIBUTION, VEHICLE_FILTER } from './config.js';
+import { ENTUR_ATTRIBUTION, SHOW_ZOOM, VEHICLE_FILTER } from './config.js';
 import { createStopsService, fetchStopDetails } from './stops.js';
 import { createVehicleFeed } from './vehicles.js';
 import { fetchServiceJourneyRoute, fetchLineRoute } from './routes.js';
@@ -48,6 +49,7 @@ const L = {
   pin: 'rm-pin',
 };
 
+const VEHICLE_LAYERS = ['rm-vehicles', 'rm-vehicle-code'];
 const STOP_LAYERS = [L.clusters, L.clusterCount, L.stopDot, L.stopModes, L.stopHub, L.stopPill];
 const CLICKABLE = [L.vehicles, L.vehicleCode, L.pin, L.routeStops, L.stopPill, L.stopHub, L.stopModes, L.stopDot, L.clusters];
 
@@ -111,6 +113,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   let raf = 0;
   let routeToken = 0;
   let routeShown = false;
+  let routeLineId = null;      // vehicles of this line are shown while its route is
 
   const stops = createStopsService({
     minZoom: minStopZoom,
@@ -127,6 +130,13 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
 
   const attribution = new mapboxgl.AttributionControl({ compact: true, customAttribution: ENTUR_ATTRIBUTION });
   map.addControl(attribution, 'top-left');
+
+  // Debug readout of the zoom level (config SHOW_ZOOM).
+  const zoomBox = document.createElement('div');
+  zoomBox.className = 'rm-zoom';
+  const showZoom = () => { zoomBox.textContent = 'z ' + map.getZoom().toFixed(2); };
+  const zoomControl = { onAdd: () => { showZoom(); return zoomBox; }, onRemove: () => zoomBox.remove() };
+  if (SHOW_ZOOM) { map.addControl(zoomControl, 'top-right'); map.on('zoom', showZoom); }
 
   // ── sources & layers ────────────────────────────────────────────────────
 
@@ -211,7 +221,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
 
     // Vehicles
     map.addLayer({
-      id: L.vehicles, type: 'symbol', source: SRC.vehicles, minzoom: 9,
+      id: L.vehicles, type: 'symbol', source: SRC.vehicles, minzoom: 6,
       layout: sym({
         'icon-image': ['concat', 'rm-veh|', ['get', 'mode']],
         'icon-rotate': ['get', 'bearing'],
@@ -221,7 +231,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       }),
     });
     map.addLayer({
-      id: L.vehicleCode, type: 'symbol', source: SRC.vehicles, minzoom: 12,
+      id: L.vehicleCode, type: 'symbol', source: SRC.vehicles, minzoom: 10,
       layout: sym({
         'icon-image': ['get', 'codeIcon'],
         'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.85, 16, 1],
@@ -275,6 +285,15 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   function applyStopVisibility() {
     const v = routeShown ? 'none' : 'visible';
     for (const id of STOP_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
+    // Vehicles only with a selection: the selected line's vehicles, plus the selected vehicle.
+    const selectedId = selection && selection.kind === 'vehicle' ? selection.id : '';
+    const filter = ['any', ['==', ['get', 'lineRef'], routeLineId || ''], ['==', ['id'], selectedId]];
+    for (const id of VEHICLE_LAYERS) {
+      if (!map.getLayer(id)) continue;
+      map.setLayoutProperty(id, 'visibility', routeShown || selectedId ? 'visible' : 'none');
+      map.setFilter(id, filter);
+    }
+    if (routeShown || selectedId) kick();
   }
 
   function onMoveEnd() {
@@ -288,6 +307,8 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   // ── vehicles (animation loop) ───────────────────────────────────────────
 
   function kick() {
+    // Nothing to animate on the general view (vehicles are hidden).
+    if (!routeShown && !(selection && selection.kind === 'vehicle')) return;
     if (!raf && !disposed) raf = requestAnimationFrame(frame);
   }
 
@@ -349,6 +370,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   function clearRoute() {
     routeToken++;
     routeShown = false;
+    routeLineId = null;
     setData(SRC.routeLine, EMPTY());
     setData(SRC.routeStops, EMPTY());
     applyStopVisibility();
@@ -371,6 +393,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     setData(SRC.routeLine, line);
     setData(SRC.routeStops, stopsOnRoute);
     routeShown = true;
+    routeLineId = r.meta.lineId || null;
     applyStopVisibility();
 
     if (fit) {
@@ -401,7 +424,8 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   }
 
   function stopHtml(d) {
-    const lines = d.lines.filter(l => l.ruter).length ? d.lines.filter(l => l.ruter) : d.lines;
+    const shown = l => l.ruter || normalizeMode(l.mode) === 'rail';   // Ruter lines + trains
+    const lines = d.lines.filter(shown).length ? d.lines.filter(shown) : d.lines;
     const deps = d.departures.map(x => `
       <li class="rm-dep${x.cancelled ? ' is-cancelled' : ''}" data-sj="${esc(x.serviceJourneyId)}" title="Show route">
         ${badge(x.mode, x.publicCode)}
@@ -516,6 +540,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     map.off('mousemove', onMouseMove);
     try {
       map.removeControl(attribution);
+      if (SHOW_ZOOM) { map.off('zoom', showZoom); map.removeControl(zoomControl); }
       for (const id of Object.values(L)) if (map.getLayer(id)) map.removeLayer(id);
       for (const id of Object.values(SRC)) if (map.getSource(id)) map.removeSource(id);
     } catch { /* map already gone */ }
