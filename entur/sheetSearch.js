@@ -64,15 +64,25 @@ export function wireSheetSearch() {
   // and the list ends just above the keyboard / the bottom of the screen.
   list.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
   list.addEventListener('touchmove', e => e.stopPropagation(), { passive: true });
+  // Bottom = the higher of: the screen / keyboard top, and the sheet's content box
+  // (it does not scroll and cuts off anything below it, above the bottom bar).
   function fitList() {
     if (list.hidden) return;
     const vv = window.visualViewport;
-    const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    let bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const box = list.closest('.sheet__content');
+    if (box) bottom = Math.min(bottom, box.getBoundingClientRect().bottom);
     const top = list.getBoundingClientRect().top;
     list.style.maxHeight = Math.max(140, bottom - top - 12) + 'px';
   }
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitList);
-  window.addEventListener('resize', fitList);
+  // Measure again on every frame for a moment: the sheet may still be sliding up
+  function fitSoon(ms = 800) {
+    const end = performance.now() + ms;
+    const step = () => { fitList(); if (performance.now() < end && !list.hidden) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => fitSoon());   // keyboard up / down
+  window.addEventListener('resize', () => fitSoon());
   const sheetEl = document.getElementById('travelSheet');
   if (sheetEl) sheetEl.addEventListener('transitionend', fitList);   // the sheet rising
 
@@ -142,7 +152,7 @@ export function wireSheetSearch() {
           <span class="rm-sug__dist">${fmtDistance(x.distance)}</span>
         </li>`).join('');
     }
-    if (active === input) { list.hidden = false; list.scrollTop = 0; fitList(); setTimeout(fitList, 350); pushBack(); }
+    if (active === input) { list.hidden = false; list.scrollTop = 0; fitSoon(); pushBack(); }
   }
 
   function query(input) {
