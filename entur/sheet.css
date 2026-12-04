@@ -83,41 +83,97 @@
 .sheet .rm-clear.is-locate { background: #383d50; color: #8db4fc; }   /* fills in "My location" */
 .sheet .rm-clear.is-locate svg { width: 16px; height: 16px; }
 
-/* Trip results (entur/journeyView.js) */
+/* Find journey: Departure / Filter buttons inside the card (entur/journeyView.js) */
+.sheet .rm-jopts { padding: 6px 16px 14px 17px; position: relative; }
+.sheet .rm-jopts__row { display: flex; gap: 10px; }
+.sheet .rm-jopt {
+  height: 42px; border: 0; border-radius: 21px; padding: 0 16px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  background: #383d50; color: #8db4fc; font-size: 16px; font-weight: 500; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; position: relative;
+}
+.sheet .rm-jopt svg { width: 20px; height: 20px; flex: none; }
+.sheet .rm-jopt--time { flex: 1; min-width: 0; }
+.sheet .rm-jopt__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet .rm-jopt__dot { position: absolute; top: 8px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: #f5a623; }
+.sheet .rm-jopt__dot[hidden] { display: none; }
+.sheet .rm-jpanel { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.sheet .rm-jpanel[hidden] { display: none; }
+.sheet .rm-jpanel__row { display: flex; gap: 10px; justify-content: flex-end; }
+.sheet .rm-seg { display: flex; background: #383d50; border-radius: 12px; padding: 3px; }
+.sheet .rm-seg button {
+  flex: 1; height: 36px; border: 0; border-radius: 9px; background: transparent; color: #b9b9c3;
+  font-size: 15px; cursor: pointer;
+}
+.sheet .rm-seg button.is-on { background: #8db4fc; color: #1b1a21; font-weight: 600; }
+.sheet .rm-jdt {
+  height: 44px; border: 0; border-radius: 12px; padding: 0 12px; background: #383d50; color: #fffffe;
+  font-size: 16px; color-scheme: dark; width: 100%; box-sizing: border-box;
+}
+.sheet .rm-jbtn {
+  height: 38px; padding: 0 18px; border: 0; border-radius: 19px; background: #383d50; color: #8db4fc;
+  font-size: 15px; font-weight: 500; cursor: pointer;
+}
+.sheet .rm-jbtn--primary { background: #8db4fc; color: #1b1a21; }
+.sheet .rm-jmodes { display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet .rm-jmode {
+  height: 38px; padding: 0 12px 0 8px; border: 2px solid transparent; border-radius: 19px;
+  display: inline-flex; align-items: center; gap: 7px; background: #383d50; color: #8b8b95;
+  font-size: 15px; cursor: pointer; opacity: .55;
+}
+.sheet .rm-jmode img { width: 22px; height: 22px; }
+.sheet .rm-jmode.is-on { color: #fffffe; border-color: #8db4fc; opacity: 1; }
+
+/* Results below the card: walk / bike cards, then the trips */
 .sheet .rm-jr { margin: 0 6px 8px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 .sheet .rm-jr[hidden] { display: none; }
-.sheet .rm-jr__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sheet .rm-jcards { display: flex; gap: 10px; margin-bottom: 10px; }
+.sheet .rm-jcard {
+  flex: 1; min-width: 0; border: 2px solid transparent; border-radius: 16px; background: #2d2c36;
+  padding: 14px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px;
+  color: #fffffe; cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent;
+}
+.sheet .rm-jcard.is-selected { border-color: #8db4fc; }
+.sheet .rm-jcard__icon {
+  width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+  background: #383d50; color: #8db4fc;
+}
+.sheet .rm-jcard--bike .rm-jcard__icon { color: #f07c7c; }
+.sheet .rm-jcard__icon svg { width: 28px; height: 28px; }
+.sheet .rm-jcard__dur { width: 100%; display: flex; align-items: center; justify-content: space-between; font-size: 18px; }
+.sheet .rm-jcard__dur svg, .sheet .rm-jr__dur svg { width: 20px; height: 20px; color: #b9b9c3; flex: none; }
+
+.sheet .rm-jr__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .sheet .rm-jr__list li::before { content: none; display: none; }   /* styles.css bullets */
 .sheet .rm-jr__item {
-  display: flex; flex-direction: column; align-items: stretch;   /* styles.css lays list items out in a row */
-  background: #2d2c36; border-radius: 16px; padding: 12px 14px; cursor: pointer;
+  display: flex; flex-direction: row; align-items: center; gap: 10px;   /* styles.css sets its own list layout */
+  background: #2d2c36; border-radius: 16px; padding: 14px 16px; cursor: pointer;
   border: 2px solid transparent; -webkit-tap-highlight-color: transparent;
 }
 .sheet .rm-jr__item:active { background: #33323d; }
 .sheet .rm-jr__item.is-selected { border-color: #8db4fc; }
-.sheet .rm-jr__top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.sheet .rm-jr__times { font-size: 18px; font-weight: 600; color: #fffffe; font-variant-numeric: tabular-nums; }
-.sheet .rm-jr__dur { font-size: 15px; color: #b9b9c3; display: inline-flex; align-items: center; gap: 6px; }
+.sheet .rm-jr__main { flex: 1; min-width: 0; }
+.sheet .rm-jr__times { font-size: 18px; color: #fffffe; font-variant-numeric: tabular-nums; }
+.sheet .rm-jr__planned { font-size: 15px; color: #b9b9c3; margin-top: 1px; font-variant-numeric: tabular-nums; }
+.sheet .rm-jr__legs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.sheet .rm-jr__dur {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; font-size: 17px; color: #fffffe;
+  align-self: flex-end; margin-bottom: 9px;
+}
 .sheet .rm-jr__notice {
   width: 18px; height: 18px; border-radius: 50%; background: #f5a623; color: #1b1a21;
   font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
 }
-.sheet .rm-jr__legs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 8px 0 6px; }
-.sheet .rm-jr__badge {
-  min-width: 28px; height: 24px; padding: 0 7px; border-radius: 6px; color: #fff;
-  font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+.sheet .rm-chip {
+  height: 38px; padding: 0 10px; border-radius: 9px; color: #fff;
+  display: inline-flex; align-items: center; gap: 5px; font-size: 17px; font-weight: 700;
 }
-.sheet .rm-jr__walk { display: inline-flex; align-items: center; gap: 1px; color: #b9b9c3; font-size: 13px; }
-.sheet .rm-jr__walk svg { width: 17px; height: 17px; }
-.sheet .rm-jr__sep { color: #6f6f78; display: inline-flex; }
-.sheet .rm-jr__sep svg { width: 14px; height: 14px; }
-.sheet .rm-jr__board { font-size: 14px; color: #b9b9c3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sheet .rm-jr__quay {
-  display: inline-block; padding: 0 5px; border-radius: 4px; background: #44485a; color: #fffffe; font-size: 12px;
-}
-.sheet .rm-jr__late { color: #f5a623; }
+.sheet .rm-chip img { width: 22px; height: 22px; }
+.sheet .rm-chip--walk { background: #4a4a55; color: #fffffe; font-weight: 500; gap: 1px; }
+.sheet .rm-chip--walk svg { width: 20px; height: 20px; }
+.sheet .rm-chip--walk sup { font-size: 12px; align-self: flex-start; margin-top: 6px; }
 .sheet .rm-jr__msg { background: #2d2c36; border-radius: 16px; padding: 14px; color: #b9b9c3; }
 .sheet .rm-jr__more {
-  display: block; width: 100%; margin-top: 8px; padding: 12px; border: 0; border-radius: 14px;
+  display: block; width: 100%; margin-top: 10px; padding: 12px; border: 0; border-radius: 14px;
   background: #333a4f; color: #8db4fc; font-size: 15px; font-weight: 500; cursor: pointer;
 }

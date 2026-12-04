@@ -13,12 +13,12 @@ import { decodePolyline } from './polyline.js';
 import { normalizeMode } from './mapIcons.js';
 
 const TRIP_QUERY = `
-query Trip($from: Location!, $to: Location!, $dateTime: DateTime, $arriveBy: Boolean, $n: Int, $cursor: String) {
-  trip(from: $from, to: $to, dateTime: $dateTime, arriveBy: $arriveBy, numTripPatterns: $n, pageCursor: $cursor) {
+query Trip($from: Location!, $to: Location!, $dateTime: DateTime, $arriveBy: Boolean, $n: Int, $cursor: String, $modes: Modes) {
+  trip(from: $from, to: $to, dateTime: $dateTime, arriveBy: $arriveBy, numTripPatterns: $n, pageCursor: $cursor, modes: $modes) {
     nextPageCursor
     routingErrors { code description }
     tripPatterns {
-      aimedStartTime expectedStartTime expectedEndTime duration walkDistance
+      aimedStartTime aimedEndTime expectedStartTime expectedEndTime duration walkDistance
       legs {
         mode distance duration realtime
         aimedStartTime expectedStartTime expectedEndTime
@@ -44,31 +44,49 @@ function toLocation(place) {
   return { coordinates: { latitude: +place.lat, longitude: +place.lon }, name: place.name };
 }
 
+/** Filter modes (the map's) → the planner's transport modes. */
+const PLANNER_MODES = {
+  metro: ['metro'], tram: ['tram'], bus: ['bus', 'coach', 'trolleybus'], rail: ['rail'], water: ['water'],
+};
+
+/** City cycling speed for the bike time (m/s, 18 km/h): the planner's own bike times are
+ *  slow in town (it walks the bike through pedestrian streets and adds safety detours). */
+export const BIKE_SPEED = 5;
+
 /**
  * Trips from `from` to `to`, leaving now (or at / arriving by `dateTime`).
+ * modes: the map modes allowed (metro, tram, bus, rail, water); omit for all.
+ * direct: 'foot' or 'bicycle' for one walk / ride all the way (no public transport).
  * → { trips: [{ start, end, aimedStart, duration, walkDistance, legs: [...] }], nextCursor, error }
  * Leg: { mode ('foot' or a map mode), code, lineName, lineId, from, to, fromQuay, destination,
  *        start, end, aimedStart, realtime, duration, distance, coords [[lon, lat]...],
  *        serviceJourneyId, notices [] }
  */
-export async function findTrips(from, to, { dateTime, arriveBy = false, n = 6, cursor, signal } = {}) {
+export async function findTrips(from, to, { dateTime, arriveBy = false, n = 6, cursor, modes, direct, signal } = {}) {
+  let m;
+  if (direct) m = { directMode: direct, transportModes: [] };
+  else if (modes) m = {
+    accessMode: 'foot', egressMode: 'foot',
+    transportModes: modes.flatMap(x => PLANNER_MODES[x] || []).map(transportMode => ({ transportMode })),
+  };
   const data = await gqlRequest(ENDPOINTS.journeyPlanner, TRIP_QUERY, {
     from: toLocation(from), to: toLocation(to),
     dateTime: dateTime ? new Date(dateTime).toISOString() : undefined,
-    arriveBy, n, cursor,
+    arriveBy, n: direct ? 1 : n, cursor, modes: m,
   }, { signal });
   const t = data.trip || {};
   const trips = (t.tripPatterns || []).map(p => ({
     start: Date.parse(p.expectedStartTime),
     aimedStart: Date.parse(p.aimedStartTime),
     end: Date.parse(p.expectedEndTime),
+    aimedEnd: Date.parse(p.aimedEndTime),
     duration: p.duration,
     walkDistance: p.walkDistance,
     legs: p.legs.map(l => {
-      const walk = l.mode === 'foot';
+      const walk = l.mode === 'foot', bike = l.mode === 'bicycle';
       const pts = l.pointsOnLink && l.pointsOnLink.points;
       return {
-        mode: walk ? 'foot' : normalizeMode(l.mode),
+        mode: walk ? 'foot' : bike ? 'bicycle' : normalizeMode(l.mode),
         code: l.line ? l.line.publicCode || '' : '',
         lineName: l.line ? l.line.name || '' : '',
         lineId: l.line ? l.line.id : null,

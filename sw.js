@@ -11,7 +11,8 @@
 // const CACHE_VERSION = 'rmap-v9'; // added (cross on My location)
 // const CACHE_VERSION = 'rmap-v10'; // added (location button in empty From / To)
 // const CACHE_VERSION = 'rmap-v11'; // added (trip search under Find journey)
-const CACHE_VERSION = 'rmap-v12'; // added (trip fitted above the sheet)
+// const CACHE_VERSION = 'rmap-v12'; // added (trip fitted above the sheet)
+const CACHE_VERSION = 'rmap-v13'; // added (Find journey: time, filter, walk / bike cards)
 
 const APP_SHELL = [
   './',
