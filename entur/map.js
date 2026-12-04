@@ -6,18 +6,23 @@
 // (page re-render or navigation).
 
 import { attachTransitLayers } from './mapLayer.js';
-import { lowerSheetOnFirstTap } from './sheet.js';
+import { lowerSheetOnFirstTap, restyleSheet } from './sheet.js';
 
 // Styles for the popups live next to this file.
 const css = document.createElement('link');
 css.rel = 'stylesheet';
 css.href = new URL('./map.css', import.meta.url).href;
 document.head.appendChild(css);
+const sheetCss = document.createElement('link');
+sheetCss.rel = 'stylesheet';
+sheetCss.href = new URL('./sheet.css', import.meta.url).href;
+document.head.appendChild(sheetCss);
 
 let current = null;
 let detach = null;
 
 function check() {
+  restyleSheet();   // the Travel sheet's look (re-applied whenever app.js re-renders it)
   const map = window.__travelMap;
   const alive = !!(map && map.getContainer && map.getContainer().isConnected);
   if (current && (current !== map || !alive)) {

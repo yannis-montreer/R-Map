@@ -31,6 +31,9 @@ export const VEHICLE_FILTER = { boundingBox: RUTER_REGION };
 // Debug: show the current zoom level at the top right of the map. Set to false to hide it.
 export const SHOW_ZOOM = true;
 
+// Name added to the Travel greeting ("Good afternoon, Yannis"). '' = no name.
+export const GREETING_NAME = 'Yannis';
+
 // Shown in the map's attribution control.
 export const ENTUR_ATTRIBUTION =
   'Transit data © <a href="https://entur.no" target="_blank" rel="noopener">Entur</a> / Ruter, ' +
