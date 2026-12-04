@@ -486,11 +486,17 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   // ── wiring ──────────────────────────────────────────────────────────────
 
   map.on('styleimagemissing', onImageMissing);
-  map.on('style.load', addAll);         // also re-adds everything after a style switch
+  // The style can finish loading before this module attaches (slow phones), so the layers
+  // are added at the first moment the style is ready: now, or on any later style/idle event.
+  // This also re-adds everything after a style switch.
+  const ensureLayers = () => { if (!map.getSource(SRC.stops) && map.isStyleLoaded()) addAll(); };
+  map.on('style.load', ensureLayers);
+  map.on('styledata', ensureLayers);
+  map.on('idle', ensureLayers);
   map.on('moveend', onMoveEnd);
   map.on('click', onClick);
   map.on('mousemove', onMouseMove);
-  if (map.isStyleLoaded()) addAll();
+  ensureLayers();
   feed.start();
 
   return function detach() {
@@ -500,7 +506,9 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     stops.dispose();
     closePopup();
     map.off('styleimagemissing', onImageMissing);
-    map.off('style.load', addAll);
+    map.off('style.load', ensureLayers);
+    map.off('styledata', ensureLayers);
+    map.off('idle', ensureLayers);
     map.off('moveend', onMoveEnd);
     map.off('click', onClick);
     map.off('mousemove', onMouseMove);
