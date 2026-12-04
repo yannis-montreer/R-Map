@@ -7,7 +7,7 @@
 .sheet .finder { padding: 0 6px 10px; }
 .sheet .sheet-bkgd { background: #2d2c36; border-radius: 16px; inset: 0 6px 10px; }   /* same edges as the tabs */
 .sheet .finder__tab {
-  font-size: 16px; font-weight: 500; padding: 8px 12px; line-height: 20px;
+  font-size: 16px; font-weight: 500; padding: 9px 12px; line-height: 20px;
   background: #333a4f; color: #8db4fc; border-radius: 16px;
 }
 .sheet .finder__tab.is-active { background: #2d2c36; color: #fffffe; border-radius: 16px 16px 0 0; }
@@ -22,7 +22,7 @@
   padding: 4px 16px 4px 17px;
 }
 .sheet .finder__panel[data-panel="journey"] .finder-grid { grid-template-columns: auto 1fr 44px; }
-.sheet .finder-label { grid-column: 1; font-size: 17px; font-weight: 500; color: #fffffe; }
+.sheet .finder-label { grid-column: 1; font-size: 17px; font-weight: 400; color: #fffffe; }
 .sheet .finder-input { grid-column: 2; font-size: 17px; padding: 13px 0; border-radius: 0; }
 .sheet .finder-input::placeholder { color: #8b8b95; }
 .sheet .finder-input:focus { box-shadow: none; }
