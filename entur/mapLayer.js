@@ -390,6 +390,13 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     }
     setData(SRC.vehicles, fc);
 
+    // Small stop card on a departure's route: say whether that trip has a live position.
+    const c = selection && selection.compact;
+    if (c && routeSjId) {
+      const live = fc.features.some(f => f.properties.serviceJourneyId === routeSjId);
+      if (c.live !== live) { c.live = live; renderStop(); }
+    }
+
     if (selection && selection.kind === 'vehicle') {
       if (!selected) clearSelection();              // vehicle went stale and was dropped
       else if (popup) {
@@ -490,7 +497,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     applyStopVisibility();
     // The full card would hide the route: shrink it to the stop name + the line shown.
     if (selection && selection.kind === 'stop' && selection.details) {
-      selection.compact = { mode, code: r.meta.publicCode, dest: selection.pendingDest || r.meta.name || '' };
+      selection.compact = { sj: routeSjId, live: null, mode, code: r.meta.publicCode, dest: selection.pendingDest || r.meta.name || '' };
       renderStop();
     }
 
@@ -542,6 +549,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       popup.setHTML(`<div class="rm-pop rm-pop--compact" data-expand="1" title="Show departures">
         <div class="rm-pop__title">${esc(d.name)}</div>
         <div class="rm-pop__route">${badge(c.mode, c.code)}<span>${esc(c.dest)}</span></div>
+        ${c.sj && c.live != null ? `<div class="rm-pop__live">${c.live ? '<i class="rm-live"></i>Live position' : 'No live position'}</div>` : ''}
       </div>`);
       return;
     }
