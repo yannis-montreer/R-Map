@@ -8,9 +8,10 @@
 // Icon ids:
 //   rm-dot|<mode>                     small stop dot (white centre)
 //   rm-dotL|<mode>                    larger dot, route terminus
+//   rm-dotP|<mode>, rm-dotPL|<mode>   same, for a stop the vehicle has passed (grey, coloured centre)
 //   rm-pill|<modes,>|<sel 0/1>|<name> dark pill with a glyph per mode (+ name below)
 //   rm-tiles|<modes,>|<name>          a coloured tile per mode, side by side, name below
-//   rm-veh|<mode>                     vehicle disc with a direction pointer (rotated by bearing)
+//   rm-veh|<mode>                     vehicle disc in the mode colour
 //   rm-vehcode|<publicCode>           line number drawn on top of the vehicle disc (not rotated)
 //   rm-pin|<mode>                     big pin over the selected stop
 //   rm-count|<n>                      number for a stop cluster
@@ -159,13 +160,18 @@ function measure(text, size, weight = 600) {
 
 // ── icon factories ─────────────────────────────────────────────────────────
 
-function dot(mode, d) {
+/** Grey of the part of a route the vehicle has already covered. */
+export const PASSED_GREY = '#6f6f78';
+
+function dot(mode, d, passed = false) {
   const k = canvas(d + 4, d + 4);
   const { ctx } = k, c = (d + 4) / 2;
+  const col = MODE_COLOURS[mode] || MODE_COLOURS.other;
   ctx.beginPath(); ctx.arc(c, c, d / 2, 0, Math.PI * 2);
-  ctx.fillStyle = MODE_COLOURS[mode] || MODE_COLOURS.other; ctx.fill();
-  ctx.beginPath(); ctx.arc(c, c, d * 0.17, 0, Math.PI * 2);
-  ctx.fillStyle = '#ffffff'; ctx.fill();
+  ctx.fillStyle = passed ? PASSED_GREY : col; ctx.fill();
+  // passed stop: grey with a centre in the line colour (the reverse of a stop ahead)
+  ctx.beginPath(); ctx.arc(c, c, d * (passed ? 0.22 : 0.17), 0, Math.PI * 2);
+  ctx.fillStyle = passed ? col : '#ffffff'; ctx.fill();
   return toImage(k);
 }
 
@@ -210,10 +216,6 @@ function vehicle(mode) {
   const k = canvas(S, S);
   const { ctx } = k;
   const col = MODE_COLOURS[mode] || MODE_COLOURS.other;
-  // direction pointer (drawn pointing up = north; the layer rotates it by bearing)
-  ctx.beginPath();
-  ctx.moveTo(c, 1); ctx.lineTo(c + 6, c - r + 3); ctx.lineTo(c - 6, c - r + 3); ctx.closePath();
-  ctx.fillStyle = '#ffffff'; ctx.fill();
   ctx.beginPath(); ctx.arc(c, c, r, 0, Math.PI * 2);
   ctx.fillStyle = col; ctx.fill();
   ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
@@ -270,6 +272,8 @@ export function makeIcon(id) {
   switch (kind) {
     case 'rm-dot':     return dot(a, 12);
     case 'rm-dotL':    return dot(a, 18);
+    case 'rm-dotP':    return dot(a, 12, true);
+    case 'rm-dotPL':   return dot(a, 18, true);
     case 'rm-pill':    return pill(a.split(',').filter(Boolean), b === '1', decodeURIComponent(c));
     case 'rm-tiles':   return tiles(a.split(',').filter(Boolean), decodeURIComponent(b));
     case 'rm-veh':     return vehicle(a);

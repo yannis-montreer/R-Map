@@ -43,14 +43,46 @@ function bearing(a, b) {
   return (Math.atan2(x, y) / RAD + 360) % 360;
 }
 
+/** A route shape with the distance along it of every point. */
+export function prepareLine(coords) {
+  const cum = [0];
+  for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + dist(coords[i - 1], coords[i]));
+  return { line: coords, cum };
+}
+
+/** Distance along the shape of the point of the shape nearest to `pt` ([lon, lat]). */
+export function locate({ line, cum }, pt) {
+  const k = Math.cos(pt[1] * RAD);
+  let best = Infinity, bestS = 0;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i];
+    const ax = (a[0] - pt[0]) * k, ay = a[1] - pt[1], bx = (b[0] - pt[0]) * k, by = b[1] - pt[1];
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / len2)) : 0;
+    const d = Math.hypot(ax + dx * t, ay + dy * t);
+    if (d < best) { best = d; bestS = cum[i - 1] + (cum[i] - cum[i - 1]) * t; }
+  }
+  return bestS;
+}
+
+/** The shape cut at distance `s`: [covered part, part ahead] (either may be null). */
+export function splitLine({ line, cum }, s) {
+  let i = 1;
+  while (i < line.length - 1 && cum[i] < s) i++;
+  const a = line[i - 1], b = line[i];
+  const t = cum[i] > cum[i - 1] ? Math.min(1, Math.max(0, (s - cum[i - 1]) / (cum[i] - cum[i - 1]))) : 0;
+  const cut = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const before = [...line.slice(0, i), cut], after = [cut, ...line.slice(i)];
+  return [before.length > 1 && s > 0 ? before : null, after.length > 1 ? after : null];
+}
+
 /**
  * Prepares a trip for estimates: distance along the shape of every point and every stop.
  * `coords` = the route LineString (or null: straight lines between the stops).
  */
 export function prepareTrip(calls, coords) {
   const line = coords && coords.length > 1 ? coords : calls.map(c => [c.lon, c.lat]);
-  const cum = [0];
-  for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + dist(line[i - 1], line[i]));
+  const { cum } = prepareLine(line);
   // Each stop's place on the shape: nearest vertex, searching forward only (loops).
   let from = 0;
   const at = calls.map(c => {

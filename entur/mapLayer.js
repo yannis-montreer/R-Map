@@ -19,10 +19,11 @@
 import { ENTUR_ATTRIBUTION, SHOW_ZOOM, VEHICLE_FILTER } from './config.js';
 import { createStopsService, fetchStopDetails } from './stops.js';
 import { createVehicleFeed } from './vehicles.js';
-import { fetchTripCalls, prepareTrip, estimatePosition } from './estimate.js';
+import { fetchTripCalls, prepareTrip, estimatePosition, prepareLine, locate, splitLine } from './estimate.js';
 import { fetchServiceJourneyRoute, fetchLineRoute } from './routes.js';
 import {
   normalizeMode, modeColour, makeIcon, modeGlyphUrl, PIXEL_RATIO, MODE_ORDER, PILL_HALF_HEIGHT,
+  PASSED_GREY,
 } from './mapIcons.js';
 
 // Favourite lines per stop, kept on this device: { [stopId]: [entry, …] }, where an entry
@@ -167,6 +168,24 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   let routeLineId = null;      // vehicles of this line are shown while its route is
   let routeSjId = null;        // ...or only this trip's vehicle, for a tapped departure
   let est = null;              // estimated position of that trip when it has no live GPS
+  let prog = null;             // that trip's route, to grey out what the vehicle has covered
+
+  /** Greys out the route and the stops behind the vehicle at `pt` ([lon, lat]). */
+  function showProgress(pt) {
+    if (!prog) return;
+    const s = Math.max(locate(prog.shape, pt), prog.s);   // never move backwards (GPS jitter)
+    if (Math.abs(s - prog.s) < 1e-6 && prog.drawn) return;
+    prog.s = s; prog.drawn = true;
+    const [done, ahead] = splitLine(prog.shape, s);
+    const feat = (coords, colour) => ({ type: 'Feature', properties: { ...prog.props, colour },
+                                        geometry: { type: 'LineString', coordinates: coords } });
+    setData(SRC.routeLine, { type: 'FeatureCollection', features: [
+      ...(done ? [feat(done, PASSED_GREY)] : []), ...(ahead ? [feat(ahead, prog.props.colour)] : []),
+    ] });
+    setData(SRC.routeStops, { type: 'FeatureCollection', features: prog.stops.map(f => ({
+      ...f, properties: { ...f.properties, passed: f.s < s - 2e-5 },   // ~2 m: not the stop it's at
+    })) });
+  }
 
   // Estimate: the trip's timetable with live delays, refreshed every 30 s; the map is
   // redrawn every second so the vehicle creeps along the route.
@@ -249,7 +268,11 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     map.addLayer({
       id: L.routeStops, type: 'symbol', source: SRC.routeStops,
       layout: sym({
-        'icon-image': ['concat', ['case', ['get', 'terminal'], 'rm-dotL|', 'rm-dot|'], ['get', 'mode']],
+        'icon-image': ['concat',
+          ['case', ['get', 'passed'],
+            ['case', ['get', 'terminal'], 'rm-dotPL|', 'rm-dotP|'],
+            ['case', ['get', 'terminal'], 'rm-dotL|', 'rm-dot|']],
+          ['get', 'mode']],
       }),
     });
 
@@ -307,8 +330,6 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       id: L.vehicles, type: 'symbol', source: SRC.vehicles, minzoom: 6,
       layout: sym({
         'icon-image': ['concat', 'rm-veh|', ['get', 'mode']],
-        'icon-rotate': ['get', 'bearing'],
-        'icon-rotation-alignment': 'map',
         'icon-pitch-alignment': 'map',
         'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 13, 0.85, 16, 1],
       }),
@@ -412,6 +433,9 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
                       serviceJourneyId: routeSjId, estimated: true },
       });
     }
+    const liveF = live && fc.features.find(f => f.properties.serviceJourneyId === routeSjId);
+    if (liveF) showProgress(liveF.geometry.coordinates);
+    else if (guess) showProgress([guess.lon, guess.lat]);
     let selected = null;
     for (const f of fc.features) {
       const p = f.properties;
@@ -493,6 +517,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     routeShown = false;
     routeLineId = null;
     routeSjId = null;
+    prog = null;
     stopEstimate();
     setData(SRC.routeLine, EMPTY());
     setData(SRC.routeStops, EMPTY());
@@ -523,6 +548,11 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     if (routeSjId) {
       const shape = line.features.length === 1 ? line.features[0].geometry.coordinates : null;
       startEstimate(routeSjId, shape, mode, r.meta.publicCode);
+      if (shape) {
+        const sh = prepareLine(shape);
+        prog = { shape: sh, props: line.features[0].properties, s: 0, drawn: false,
+                 stops: stopsOnRoute.features.map(f => ({ ...f, s: locate(sh, f.geometry.coordinates) })) };
+      }
     }
     applyStopVisibility();
     // The full card would hide the route: shrink it to the stop name + the line shown.
