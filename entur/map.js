@@ -6,6 +6,7 @@
 // (page re-render or navigation).
 
 import { attachTransitLayers } from './mapLayer.js';
+import { lowerSheetOnFirstTap } from './sheet.js';
 
 // Styles for the popups live next to this file.
 const css = document.createElement('link');
@@ -25,7 +26,9 @@ function check() {
   }
   if (!current && alive && window.mapboxgl) {
     current = map;
-    detach = attachTransitLayers(map);
+    const detachLayers = attachTransitLayers(map);
+    const detachSheet = lowerSheetOnFirstTap(map);
+    detach = () => { detachSheet(); detachLayers(); };
   }
 }
 
