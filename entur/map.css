@@ -57,7 +57,6 @@
 .rm-dep:hover { background: rgba(255, 255, 255, .06); }
 .rm-dep__dest { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rm-dep__time { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rm-dep__time s { display: block; font-size: 12px; }
 .rm-dep.is-cancelled .rm-dep__dest, .rm-dep.is-cancelled .rm-dep__time { text-decoration: line-through; opacity: .6; }
 
 .rm-live { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3fb27f; margin-right: 6px; vertical-align: middle; }
@@ -91,8 +90,9 @@ html, body { overscroll-behavior-y: none; }
   -webkit-tap-highlight-color: transparent;
 }
 .rm-pop__modes img { display: block; width: 24px; height: 24px; }
-.rm-fav svg { fill: none; stroke: #b9b9c3; stroke-width: 1.8; stroke-linejoin: round; }
-.rm-fav.is-on svg { fill: #f5c04a; stroke: #f5c04a; }
-.rm-mode[aria-pressed="true"] { background: rgba(255, 255, 255, .22); box-shadow: inset 0 0 0 1.5px #fff; }
-.rm-pop.is-filtered .rm-mode[aria-pressed="false"] img { opacity: .45; }
+.rm-fav svg { fill: #f5c04a; stroke: #f5c04a; stroke-width: 1.8; stroke-linejoin: round; }
+.rm-pop__modes button[aria-pressed="true"] { background: rgba(255, 255, 255, .22); box-shadow: inset 0 0 0 1.5px #fff; }
+.rm-pop__modes button[aria-pressed="false"] > * { opacity: .45; }
+/* Long press on lines must not select text or open the system menu */
+.rm-pop { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .rm-pop .is-hidden { display: none !important; }

@@ -24,16 +24,20 @@ import {
   normalizeMode, modeColour, makeIcon, modeGlyphUrl, PIXEL_RATIO, MODE_ORDER, PILL_HALF_HEIGHT,
 } from './mapIcons.js';
 
-// Favourite stops, kept on this device.
-const FAV_KEY = 'rmap.favouriteStops';
-const loadFavs = () => { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch { return []; } };
-const isFav = id => loadFavs().some(f => f.id === id);
-function toggleFav(id, name) {
+// Favourite lines per stop, kept on this device: { [stopId]: [lineId, …] }.
+const FAV_KEY = 'rmap.favouriteLines';
+const LONG_PRESS_MS = 1000;
+const loadFavs = () => { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || {}; } catch { return {}; } };
+const favLines = stopId => loadFavs()[stopId] || [];
+/** Adds or removes a favourite line at a stop; returns true when it was added. */
+function toggleFavLine(stopId, lineId) {
   const favs = loadFavs();
-  const i = favs.findIndex(f => f.id === id);
-  if (i >= 0) favs.splice(i, 1); else favs.push({ id, name });
+  const list = favs[stopId] || [];
+  const added = !list.includes(lineId);
+  favs[stopId] = added ? [...list, lineId] : list.filter(id => id !== lineId);
+  if (!favs[stopId].length) delete favs[stopId];
   try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch { /* storage full or blocked */ }
-  return i < 0;
+  return added;
 }
 const STAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.13 6.38 20.1l1.07-6.27L2.9 9.4l6.3-.9z"/></svg>';
 
@@ -369,7 +373,12 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     popup = new mapboxgl.Popup({ className: 'rm-popup', maxWidth: '320px', offset, focusAfterOpen: false })
       .setLngLat(lngLat).setHTML(html).addTo(map);
     popup.on('close', onPopupClosed);
-    popup.getElement().addEventListener('click', onPopupClick);
+    const el = popup.getElement();
+    el.addEventListener('click', onPopupClick);
+    el.addEventListener('pointerdown', onPressStart);
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, cancelPress);
+    el.addEventListener('pointermove', onPressMove);
+    el.addEventListener('contextmenu', e => e.preventDefault());   // no long-press menu
   }
 
   function closePopup() {
@@ -439,7 +448,8 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     const sel = selection;
     fetchStopDetails(props.id, { departures: 30 }).then(d => {
       if (selection !== sel || !popup) return;
-      popup.setHTML(stopHtml(d || { name: props.name, lines: [], departures: [] }));
+      sel.details = d || { id: props.id, name: props.name, lines: [], departures: [] };
+      renderStop();
     }).catch(e => {
       if (selection !== sel || !popup) return;
       popup.setHTML(`<div class="rm-pop"><div class="rm-pop__title">${esc(props.name)}</div><div class="rm-muted">Could not load departures.</div></div>`);
@@ -447,28 +457,39 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     });
   }
 
-  function stopHtml(d) {
+  /** (Re)draws the stop popup for the current selection and its tab. */
+  function renderStop() {
+    if (!popup || !selection || selection.kind !== 'stop' || !selection.details) return;
+    const d = selection.details;
     const shown = l => l.ruter || normalizeMode(l.mode) === 'rail';   // Ruter lines + trains
     const lines = d.lines.filter(shown).length ? d.lines.filter(shown) : d.lines;
     const modes = sortModes(lines.map(l => l.mode));
-    const fav = isFav(d.id || (selection && selection.id));
-    const deps = d.departures.map(x => `
-      <li class="rm-dep${x.cancelled ? ' is-cancelled' : ''}" data-sj="${esc(x.serviceJourneyId)}" data-m="${normalizeMode(x.mode)}" title="Show route">
+    const favs = favLines(selection.id).filter(id => lines.some(l => l.id === id));
+    // Tabs: the star (only with favourite lines here), then one per mode.
+    const tabs = [...(favs.length ? ['fav'] : []), ...modes];
+    if (!tabs.includes(selection.tab)) selection.tab = tabs[0];
+    const tab = selection.tab;
+    const inTab = (lineId, mode) => tab === 'fav' ? favs.includes(lineId) : normalizeMode(mode) === tab;
+
+    const tabBtn = t => t === 'fav'
+      ? `<button type="button" class="rm-fav" data-tab="fav" aria-pressed="${tab === 'fav'}" title="Favourites">${STAR}</button>`
+      : `<button type="button" class="rm-mode" data-tab="${t}" aria-pressed="${tab === t}" title="${t}"><img src="${modeGlyphUrl(t)}" width="24" height="24" alt="${t}"></button>`;
+    const deps = d.departures.filter(x => inTab(x.lineId, x.mode)).map(x => `
+      <li class="rm-dep${x.cancelled ? ' is-cancelled' : ''}" data-sj="${esc(x.serviceJourneyId)}" data-lid="${esc(x.lineId)}" title="Show route">
         ${badge(x.mode, x.publicCode)}
         <span class="rm-dep__dest">${esc(x.destination)}${x.platform ? `<span class="rm-muted"> · ${esc(x.platform)}</span>` : ''}</span>
-        <span class="rm-dep__time">${x.realtime ? '<i class="rm-live"></i>' : ''}${fmtDeparture(x.expected)}
-          ${Math.abs(x.delaySeconds) >= 60 ? `<s class="rm-muted">${fmtClock(x.aimed)}</s>` : ''}</span>
+        <span class="rm-dep__time">${x.realtime ? '<i class="rm-live"></i>' : ''}${fmtDeparture(x.expected)}</span>
       </li>`).join('');
-    return `<div class="rm-pop">
+    const lineBadges = lines.filter(l => inTab(l.id, l.mode)).map(l =>
+      badge(l.mode, l.publicCode, `data-line="${esc(l.id)}" data-lid="${esc(l.id)}" title="${esc(l.name || '')}"`)).join('');
+
+    popup.setHTML(`<div class="rm-pop">
       <div class="rm-pop__title">${esc(d.name)}</div>
-      <div class="rm-pop__modes">
-        <button type="button" class="rm-fav${fav ? ' is-on' : ''}" data-fav aria-pressed="${fav}" title="Favourite">${STAR}</button>
-        ${modes.map(m => `<button type="button" class="rm-mode" data-mode="${m}" aria-pressed="false" title="${m}"><img src="${modeGlyphUrl(m)}" width="24" height="24" alt="${m}"></button>`).join('')}
-      </div>
-      <div class="rm-pop__lines">${lines.map(l => badge(l.mode, l.publicCode, `data-line="${esc(l.id)}" data-m="${normalizeMode(l.mode)}" title="${esc(l.name || '')}"`)).join('')}</div>
+      <div class="rm-pop__modes">${tabs.map(tabBtn).join('')}</div>
+      <div class="rm-pop__lines">${lineBadges}</div>
       <div class="rm-pop__h">Departures</div>
       ${deps ? `<ul class="rm-deps">${deps}</ul>` : '<div class="rm-muted">No departures in the next 2 hours.</div>'}
-    </div>`;
+    </div>`);
   }
 
   function vehicleHtml(p) {
@@ -489,29 +510,42 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   }
 
   function onPopupClick(e) {
-    const favEl = e.target.closest('[data-fav]');
-    if (favEl && selection && selection.kind === 'stop') {
-      const on = toggleFav(selection.id, selection.name);
-      favEl.classList.toggle('is-on', on);
-      favEl.setAttribute('aria-pressed', String(on));
-      return;
-    }
-    const modeEl = e.target.closest('[data-mode]');
-    if (modeEl) { filterPopupByMode(modeEl); return; }
+    if (pressFired) { pressFired = false; e.preventDefault(); return; }   // end of a long press
+    const tabEl = e.target.closest('[data-tab]');
+    if (tabEl && selection && selection.kind === 'stop') { selection.tab = tabEl.dataset.tab; renderStop(); return; }
     const lineEl = e.target.closest('[data-line]');
     if (lineEl) { showRoute(() => fetchLineRoute(lineEl.dataset.line)); return; }
     const depEl = e.target.closest('[data-sj]');
     if (depEl && depEl.dataset.sj) showRoute(() => fetchServiceJourneyRoute(depEl.dataset.sj));
   }
 
-  /** Mode icon tapped: show only that mode's lines and departures; tap again for all. */
-  function filterPopupByMode(btn) {
-    const root = btn.closest('.rm-pop');
-    const on = btn.getAttribute('aria-pressed') !== 'true';
-    root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(on && b === btn)));
-    const mode = on ? btn.dataset.mode : null;
-    root.classList.toggle('is-filtered', !!mode);
-    root.querySelectorAll('[data-m]').forEach(el => el.classList.toggle('is-hidden', !!mode && el.dataset.m !== mode));
+  // Long press (1 s) on a line badge or a departure: add/remove that line as a favourite here.
+  let pressTimer = 0, pressStart = null, pressFired = false;
+
+  function onPressStart(e) {
+    cancelPress();
+    pressFired = false;
+    const el = e.target.closest('[data-lid]');
+    if (!el || !selection || selection.kind !== 'stop') return;
+    pressStart = { x: e.clientX, y: e.clientY };
+    const stopId = selection.id, lineId = el.dataset.lid;
+    pressTimer = setTimeout(() => {
+      pressTimer = 0;
+      pressFired = true;
+      const added = toggleFavLine(stopId, lineId);
+      if (navigator.vibrate) navigator.vibrate(30);
+      alert(added ? 'Added to favorites' : 'Removed from favorites');
+      renderStop();
+    }, LONG_PRESS_MS);
+  }
+
+  function onPressMove(e) {   // a scroll or drag is not a long press
+    if (pressTimer && pressStart && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 10) cancelPress();
+  }
+
+  function cancelPress() {
+    if (pressTimer) clearTimeout(pressTimer);
+    pressTimer = 0;
   }
 
   // ── input ───────────────────────────────────────────────────────────────
