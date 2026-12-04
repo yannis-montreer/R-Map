@@ -77,3 +77,22 @@
 /* No pull-down-to-refresh (Chrome on Android, installed app included): dragging the map
    or the sheet down at the top of the page must not reload it. */
 html, body { overscroll-behavior-y: none; }
+
+/* The app's styles.css puts a "•" before every list item; not in our popups. */
+.rm-pop li::before { content: none; display: none; }
+.rm-pop li { font-size: inherit; font-weight: inherit; }
+
+/* Stop popup: favourite star + one icon per mode (tap to filter) */
+.rm-pop__modes { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; }
+.rm-pop__modes button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px;
+  background: rgba(255, 255, 255, .08); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.rm-pop__modes img { display: block; width: 24px; height: 24px; }
+.rm-fav svg { fill: none; stroke: #b9b9c3; stroke-width: 1.8; stroke-linejoin: round; }
+.rm-fav.is-on svg { fill: #f5c04a; stroke: #f5c04a; }
+.rm-mode[aria-pressed="true"] { background: rgba(255, 255, 255, .22); box-shadow: inset 0 0 0 1.5px #fff; }
+.rm-pop.is-filtered .rm-mode[aria-pressed="false"] img { opacity: .45; }
+.rm-pop .is-hidden { display: none !important; }

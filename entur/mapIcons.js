@@ -252,6 +252,18 @@ function count(n) {
   return toImage(k);
 }
 
+const glyphUrls = new Map();
+/** Mode glyph (as in the stop tiles) as an image URL, for use in popups. */
+export function modeGlyphUrl(mode, size = 24) {
+  const key = mode + '|' + size;
+  if (!glyphUrls.has(key)) {
+    const { c, ctx } = canvas(size, size);
+    drawGlyph(ctx, MODE_COLOURS[mode] ? mode : 'other', 0, 0, size);
+    glyphUrls.set(key, c.toDataURL());
+  }
+  return glyphUrls.get(key);
+}
+
 /** Build the image for an `rm-…` id, or null if the id is not ours. */
 export function makeIcon(id) {
   const [kind, a = '', b = '', c = ''] = id.split('|');

@@ -21,8 +21,21 @@ import { createStopsService, fetchStopDetails } from './stops.js';
 import { createVehicleFeed } from './vehicles.js';
 import { fetchServiceJourneyRoute, fetchLineRoute } from './routes.js';
 import {
-  normalizeMode, modeColour, makeIcon, PIXEL_RATIO, MODE_ORDER, PILL_HALF_HEIGHT,
+  normalizeMode, modeColour, makeIcon, modeGlyphUrl, PIXEL_RATIO, MODE_ORDER, PILL_HALF_HEIGHT,
 } from './mapIcons.js';
+
+// Favourite stops, kept on this device.
+const FAV_KEY = 'rmap.favouriteStops';
+const loadFavs = () => { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch { return []; } };
+const isFav = id => loadFavs().some(f => f.id === id);
+function toggleFav(id, name) {
+  const favs = loadFavs();
+  const i = favs.findIndex(f => f.id === id);
+  if (i >= 0) favs.splice(i, 1); else favs.push({ id, name });
+  try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch { /* storage full or blocked */ }
+  return i < 0;
+}
+const STAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.13 6.38 20.1l1.07-6.27L2.9 9.4l6.3-.9z"/></svg>';
 
 const EMPTY = () => ({ type: 'FeatureCollection', features: [] });
 
@@ -415,7 +428,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   }
 
   function selectStop(props, coordinates) {
-    selection = { kind: 'stop', id: props.id };
+    selection = { kind: 'stop', id: props.id, name: props.name };
     clearRoute();
     const mode = props.dotMode || props.mode || (props.modes || '').split(',')[0] || 'other';
     setData(SRC.pin, { type: 'FeatureCollection', features: [
@@ -424,7 +437,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     openPopup(coordinates, `<div class="rm-pop"><div class="rm-pop__title">${esc(props.name)}</div><div class="rm-muted">Loading departures…</div></div>`, [0, -62]);
 
     const sel = selection;
-    fetchStopDetails(props.id, { departures: 12 }).then(d => {
+    fetchStopDetails(props.id, { departures: 30 }).then(d => {
       if (selection !== sel || !popup) return;
       popup.setHTML(stopHtml(d || { name: props.name, lines: [], departures: [] }));
     }).catch(e => {
@@ -437,8 +450,10 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   function stopHtml(d) {
     const shown = l => l.ruter || normalizeMode(l.mode) === 'rail';   // Ruter lines + trains
     const lines = d.lines.filter(shown).length ? d.lines.filter(shown) : d.lines;
+    const modes = sortModes(lines.map(l => l.mode));
+    const fav = isFav(d.id || (selection && selection.id));
     const deps = d.departures.map(x => `
-      <li class="rm-dep${x.cancelled ? ' is-cancelled' : ''}" data-sj="${esc(x.serviceJourneyId)}" title="Show route">
+      <li class="rm-dep${x.cancelled ? ' is-cancelled' : ''}" data-sj="${esc(x.serviceJourneyId)}" data-m="${normalizeMode(x.mode)}" title="Show route">
         ${badge(x.mode, x.publicCode)}
         <span class="rm-dep__dest">${esc(x.destination)}${x.platform ? `<span class="rm-muted"> · ${esc(x.platform)}</span>` : ''}</span>
         <span class="rm-dep__time">${x.realtime ? '<i class="rm-live"></i>' : ''}${fmtDeparture(x.expected)}
@@ -446,7 +461,11 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       </li>`).join('');
     return `<div class="rm-pop">
       <div class="rm-pop__title">${esc(d.name)}</div>
-      <div class="rm-pop__lines">${lines.map(l => badge(l.mode, l.publicCode, `data-line="${esc(l.id)}" title="${esc(l.name || '')}"`)).join('')}</div>
+      <div class="rm-pop__modes">
+        <button type="button" class="rm-fav${fav ? ' is-on' : ''}" data-fav aria-pressed="${fav}" title="Favourite">${STAR}</button>
+        ${modes.map(m => `<button type="button" class="rm-mode" data-mode="${m}" aria-pressed="false" title="${m}"><img src="${modeGlyphUrl(m)}" width="24" height="24" alt="${m}"></button>`).join('')}
+      </div>
+      <div class="rm-pop__lines">${lines.map(l => badge(l.mode, l.publicCode, `data-line="${esc(l.id)}" data-m="${normalizeMode(l.mode)}" title="${esc(l.name || '')}"`)).join('')}</div>
       <div class="rm-pop__h">Departures</div>
       ${deps ? `<ul class="rm-deps">${deps}</ul>` : '<div class="rm-muted">No departures in the next 2 hours.</div>'}
     </div>`;
@@ -470,10 +489,29 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   }
 
   function onPopupClick(e) {
+    const favEl = e.target.closest('[data-fav]');
+    if (favEl && selection && selection.kind === 'stop') {
+      const on = toggleFav(selection.id, selection.name);
+      favEl.classList.toggle('is-on', on);
+      favEl.setAttribute('aria-pressed', String(on));
+      return;
+    }
+    const modeEl = e.target.closest('[data-mode]');
+    if (modeEl) { filterPopupByMode(modeEl); return; }
     const lineEl = e.target.closest('[data-line]');
     if (lineEl) { showRoute(() => fetchLineRoute(lineEl.dataset.line)); return; }
     const depEl = e.target.closest('[data-sj]');
     if (depEl && depEl.dataset.sj) showRoute(() => fetchServiceJourneyRoute(depEl.dataset.sj));
+  }
+
+  /** Mode icon tapped: show only that mode's lines and departures; tap again for all. */
+  function filterPopupByMode(btn) {
+    const root = btn.closest('.rm-pop');
+    const on = btn.getAttribute('aria-pressed') !== 'true';
+    root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(on && b === btn)));
+    const mode = on ? btn.dataset.mode : null;
+    root.classList.toggle('is-filtered', !!mode);
+    root.querySelectorAll('[data-m]').forEach(el => el.classList.toggle('is-hidden', !!mode && el.dataset.m !== mode));
   }
 
   // ── input ───────────────────────────────────────────────────────────────
