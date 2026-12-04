@@ -169,8 +169,10 @@ function drawTrip(map, trip) {
     for (const l of trip.legs) for (const [x, y] of l.coords) {
       if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y;
     }
-    // map padding (bottom = the sheet) is set by moveSheet; these margins come on top
-    map.fitBounds([[w, s], [e, n]], { padding: { top: 70, bottom: 40, left: 40, right: 40 }, maxZoom: 16, duration: 700 });
+    // fitBounds' padding replaces the map's own (which keeps things above the sheet), so the
+    // part of the map under the sheet goes into the bottom margin
+    const cover = Math.max(0, map.getContainer().clientHeight - (MID_VH / 100) * window.innerHeight);
+    map.fitBounds([[w, s], [e, n]], { padding: { top: 70, bottom: cover + 40, left: 40, right: 40 }, maxZoom: 16, duration: 700 });
   };
   if (map.isStyleLoaded()) run(); else map.once('idle', run);
 }
