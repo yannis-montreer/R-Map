@@ -460,6 +460,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     setData(SRC.routeLine, EMPTY());
     setData(SRC.routeStops, EMPTY());
     applyStopVisibility();
+    if (selection && selection.compact) { selection.compact = null; renderStop(); }   // full card back
   }
 
   async function showRoute(load, { fit = true } = {}) {
@@ -482,6 +483,11 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     routeShown = true;
     routeLineId = r.meta.lineId || null;
     applyStopVisibility();
+    // The full card would hide the route: shrink it to the stop name + the line shown.
+    if (selection && selection.kind === 'stop' && selection.details) {
+      selection.compact = { mode, code: r.meta.publicCode, dest: selection.pendingDest || r.meta.name || '' };
+      renderStop();
+    }
 
     if (fit) {
       const b = new mapboxgl.LngLatBounds();
@@ -526,6 +532,14 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   function renderStop() {
     if (!popup || !selection || selection.kind !== 'stop' || !selection.details) return;
     const d = selection.details;
+    if (selection.compact) {
+      const c = selection.compact;
+      popup.setHTML(`<div class="rm-pop rm-pop--compact" data-expand="1" title="Show departures">
+        <div class="rm-pop__title">${esc(d.name)}</div>
+        <div class="rm-pop__route">${badge(c.mode, c.code)}<span>${esc(c.dest)}</span></div>
+      </div>`);
+      return;
+    }
     const shown = l => l.ruter || normalizeMode(l.mode) === 'rail';   // Ruter lines + trains
     const lines = d.lines.filter(shown).length ? d.lines.filter(shown) : d.lines;
     const modes = sortModes(lines.map(l => l.mode));
@@ -604,7 +618,11 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     if (pressFired) { pressFired = false; e.preventDefault(); return; }   // end of a long press
     const tabEl = e.target.closest('[data-tab]');
     if (tabEl && selection && selection.kind === 'stop') { selection.tab = tabEl.dataset.tab; renderStop(); return; }
+    if (e.target.closest('[data-expand]') && selection) { selection.compact = null; renderStop(); return; }
     const lineEl = e.target.closest('[data-line]');
+    if (selection) selection.pendingDest = '';
+    const destEl = e.target.closest('[data-sj]');
+    if (selection && destEl) selection.pendingDest = (destEl.querySelector('.rm-dep__dest') || {}).textContent || '';
     if (lineEl) { showRoute(() => fetchLineRoute(lineEl.dataset.line)); return; }
     const depEl = e.target.closest('[data-sj]');
     if (depEl && depEl.dataset.sj) showRoute(() => fetchServiceJourneyRoute(depEl.dataset.sj));

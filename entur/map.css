@@ -116,3 +116,8 @@ html, body { overscroll-behavior-y: none; }
   transition: opacity .25s, transform .25s;
 }
 .rm-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+/* Stop card while a route is shown: just the name and the line, so the route stays visible */
+.rm-pop--compact { min-width: 0; cursor: pointer; }
+.rm-pop__route { display: flex; align-items: center; gap: 8px; margin-top: 6px; white-space: nowrap; }
+.rm-pop__route span { max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
