@@ -1,5 +1,6 @@
 // R-Map — Oslo public transport map (Mapbox GL + Entur open data)
 import { sheetGreeting, SHEET_TEXT, SWAP_BUTTON_HTML } from './entur/sheet.js'; // added
+import { wireSheetSearch } from './entur/sheetSearch.js'; // added
 
 // ── PWA: register service worker (skipped inside Cordova) ──────────────────
 if (!window.cordova && 'serviceWorker' in navigator) {
@@ -348,6 +349,8 @@ function renderTravel(){
         primed = false;
         snapToNearest();          // or your existing snapTo(...)
       }, { passive: true });
+
+      wireSheetSearch(); // added (suggestions under From / To / Stop)
 
       // --- Finder tabs wiring ---
       const finder = document.getElementById('finder');

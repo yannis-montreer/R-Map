@@ -38,3 +38,30 @@
 
 /* Section headers ("Favourites", "Other services") */
 .sheet .section-h { margin: 22px 6px 12px; font-size: 17px; font-weight: 500; color: #fffffe; }
+
+/* Suggestions under the fields (entur/sheetSearch.js) */
+.sheet .rm-sug {
+  list-style: none; margin: 0 6px 8px; padding: 4px 0;
+  background: #2d2c36; border-radius: 16px;
+}
+.sheet .rm-sug li::before { content: none; display: none; }   /* styles.css bullets */
+.sheet .rm-sug__item, .sheet .rm-sug__empty {
+  display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px;
+  padding: 9px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.sheet .rm-sug__item + .rm-sug__item { border-top: 1px solid rgba(255, 255, 255, .07); }
+.sheet .rm-sug__item:active { background: rgba(255, 255, 255, .06); }
+.sheet .rm-sug__empty { display: block; color: #8b8b95; cursor: default; }
+.sheet .rm-sug__modes { display: flex; gap: 2px; }
+.sheet .rm-sug__modes img { width: 20px; height: 20px; display: block; }
+.sheet .rm-sug__modes img:only-child { width: 26px; height: 26px; }
+.sheet .rm-sug__icon {
+  width: 30px; height: 30px; border-radius: 8px; background: #383d50; color: #8db4fc;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.sheet .rm-sug__icon svg { width: 18px; height: 18px; }
+.sheet .rm-sug__text { min-width: 0; display: flex; flex-direction: column; }
+.sheet .rm-sug__name, .sheet .rm-sug__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet .rm-sug__name { font-size: 16px; color: #fffffe; }
+.sheet .rm-sug__sub { font-size: 13px; color: #8b8b95; }
+.sheet .rm-sug__dist { font-size: 13px; color: #b9b9c3; font-variant-numeric: tabular-nums; }

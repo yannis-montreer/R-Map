@@ -1,7 +1,8 @@
 // sw.js — Cache-first service worker for the R-Map PWA
 // Bump CACHE_VERSION when deploying changes (forces old cache to be replaced)
 // const CACHE_VERSION = 'rmap-v1';
-const CACHE_VERSION = 'rmap-v2'; // added (app.js now takes the sheet texts from entur/sheet.js)
+// const CACHE_VERSION = 'rmap-v2'; // added (app.js now takes the sheet texts from entur/sheet.js)
+const CACHE_VERSION = 'rmap-v3'; // added (app.js wires the place suggestions)
 
 const APP_SHELL = [
   './',

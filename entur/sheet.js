@@ -10,34 +10,50 @@ import { GREETING_NAME } from './config.js';
 
 const LOWEST_VH = 86;   // app.js snap stops: [20, 52, 86]
 
+const TOP_VH = 20;      // app.js snap stops: [20, 52, 86]
+
+/**
+ * Moves the sheet to `vh` (one of app.js's snap stops) the way app.js does: --sheet-offset,
+ * the Layers / My location buttons, the map's bottom padding. Nothing on the map moves.
+ */
+export function moveSheet(vh, map = window.__travelMap) {
+  const sheet = document.getElementById('travelSheet');
+  if (!sheet) return;
+  sheet.classList.add('sheet--anim');
+  sheet.style.setProperty('--sheet-offset', vh + 'vh');
+
+  const ctrl = document.getElementById('iosMapControls');   // as app.js: shown from 35 vh
+  if (ctrl) { ctrl.style.display = vh >= 35 ? 'flex' : 'none'; ctrl.style.top = `calc(${vh}vh - 220px)`; }
+
+  if (!map) return;
+  const mapH = map.getContainer().clientHeight;
+  const oldPad = (map.getPadding && map.getPadding().bottom) || 0;
+  const newPad = Math.max(0, mapH - (vh / 100) * window.innerHeight);
+  const c = map.project(map.getCenter());
+  const center = map.unproject([c.x, c.y + (oldPad - newPad) / 2]);
+  map.jumpTo({ center, padding: { bottom: newPad } });
+}
+
+export const sheetOffset = () => {
+  const sheet = document.getElementById('travelSheet');
+  return sheet ? parseFloat(getComputedStyle(sheet).getPropertyValue('--sheet-offset')) || 0 : 0;
+};
+
 export function lowerSheetOnFirstTap(map) {
   let done = false;
   const onClick = () => {
     if (done) return;
     done = true;
     map.off('click', onClick);
-    const sheet = document.getElementById('travelSheet');
-    if (!sheet) return;
-    const cur = parseFloat(getComputedStyle(sheet).getPropertyValue('--sheet-offset')) || 0;
-    if (cur >= LOWEST_VH) return;   // already down (dragged there by hand)
-
-    sheet.classList.add('sheet--anim');
-    sheet.style.setProperty('--sheet-offset', LOWEST_VH + 'vh');
-
-    const ctrl = document.getElementById('iosMapControls');   // as app.js: shown from 35 vh
-    if (ctrl) { ctrl.style.display = 'flex'; ctrl.style.top = `calc(${LOWEST_VH}vh - 220px)`; }
-
-    // Same padding as app.js, with the centre moved so nothing on the map moves.
-    const mapH = map.getContainer().clientHeight;
-    const oldPad = (map.getPadding && map.getPadding().bottom) || 0;
-    const newPad = Math.max(0, mapH - (LOWEST_VH / 100) * window.innerHeight);
-    const c = map.project(map.getCenter());
-    const center = map.unproject([c.x, c.y + (oldPad - newPad) / 2]);
-    map.jumpTo({ center, padding: { bottom: newPad } });
+    if (sheetOffset() >= LOWEST_VH) return;   // already down (dragged there by hand)
+    moveSheet(LOWEST_VH, map);
   };
   map.on('click', onClick);
   return () => map.off('click', onClick);
 }
+
+/** While typing in a field, the sheet goes to its top position (room above the keyboard). */
+export const raiseSheet = () => { if (sheetOffset() > TOP_VH) moveSheet(TOP_VH); };
 
 // ── Look of the sheet (styles in entur/sheet.css) ──────────────────────────
 // app.js imports these (it is bundled with esbuild) and uses them in the sheet's HTML,
