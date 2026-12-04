@@ -70,6 +70,7 @@
 .sheet .rm-field { grid-column: 2; display: flex; align-items: center; min-width: 0; }
 .sheet .rm-field .finder-input { flex: 1; min-width: 0; }
 .sheet .finder-input.is-here { color: #8db4fc; }   /* "My location" */
+.sheet .finder-input.is-invalid { color: #ff6b6b; }   /* typed, not picked from the list */
 .sheet .rm-clear {
   flex: none; width: 30px; height: 30px; margin-left: 4px; padding: 0; border: 0; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;

@@ -6,8 +6,10 @@
 // being typed in, the sheet rises to its top position so the list stays above the keyboard.
 // The list stays open while it is scrolled; it closes on a tap elsewhere, the phone's
 // back gesture, or a pick. From starts as "My location" (data-kind="here"); tapping it
-// empties it for typing, and an empty From goes back to "My location". A filled field
-// gets a cross on its right that empties it in one tap.
+// empties it for typing, and leaving it untouched brings "My location" back. A filled
+// field gets a cross on its right that empties it in one tap (also "My location").
+// Text that was not picked from the list turns red once the list is closed (not valid).
+// The up/down button swaps From and To (moves one to the other if one is empty).
 // Called by app.js once the sheet is rendered (wireSheetSearch).
 
 import { searchPlaces, fmtDistance } from './search.js';
@@ -64,19 +66,33 @@ export function wireSheetSearch() {
   const clearPlace = input => { for (const k of ['lat', 'lon', 'id', 'kind']) delete input.dataset[k]; };
 
   // From's default: where the phone is (position taken when the journey is searched)
-  function setHere() {
-    if (!from) return;
-    from.value = MY_LOCATION;
-    clearPlace(from);
-    from.dataset.kind = 'here';
-    from.classList.add('is-here');
-    syncClear(from);
+  function setHere(input = from) {
+    if (!input) return;
+    input.value = MY_LOCATION;
+    clearPlace(input);
+    input.dataset.kind = 'here';
+    input.classList.add('is-here');
+    delete input.dataset.wasHere;
+    syncClear(input);
+    validate(input);
   }
 
-  // Cross on the right of a filled field (not on "My location": tapping it empties it anyway)
+  // Cross on the right of a filled field
   function syncClear(input) {
     const b = input.parentElement.querySelector('.rm-clear');
-    if (b) b.hidden = !input.value || input.dataset.kind === 'here';
+    if (b) b.hidden = !input.value;
+  }
+
+  // Red text: something typed but not picked from the list (shown once the list is closed)
+  function validate(input) {
+    input.classList.toggle('is-invalid', !!input.value.trim() && !input.dataset.kind);
+  }
+
+  // Leaving a field: "My location" that was only tapped (nothing typed) comes back; then check it
+  function leave(input) {
+    if (input.dataset.wasHere && !input.value.trim()) setHere(input);
+    delete input.dataset.wasHere;
+    validate(input);
   }
 
   // Phone's back gesture closes the list: one history entry while it is open (same URL,
@@ -92,7 +108,7 @@ export function wireSheetSearch() {
     const was = active;
     active = null;
     if (was && document.activeElement === was) was.blur();
-    if (from && !from.value.trim()) setHere();   // an empty From is "My location" again
+    if (was) leave(was);
     if (fromCode) popBack();
   }
 
@@ -117,7 +133,8 @@ export function wireSheetSearch() {
     if (ctrl) ctrl.abort();
     const q = input.value.trim();
     clearPlace(input);
-    input.classList.remove('is-here');
+    delete input.dataset.wasHere;   // typed: no going back to "My location"
+    input.classList.remove('is-here', 'is-invalid');
     syncClear(input);
     if (q.length < MIN_CHARS) { list.hidden = true; list.innerHTML = ''; results = []; return; }
     timer = setTimeout(() => {
@@ -138,6 +155,7 @@ export function wireSheetSearch() {
     input.dataset.lat = x.coords[1];
     input.dataset.id = x.id || '';
     input.dataset.kind = x.kind;
+    input.classList.remove('is-here', 'is-invalid');
     syncClear(input);
     close();
     input.dispatchEvent(new CustomEvent('rm-place', { bubbles: true, detail: x }));   // for later use
@@ -160,7 +178,8 @@ export function wireSheetSearch() {
     clear.addEventListener('click', () => {
       input.value = '';
       clearPlace(input);
-      input.classList.remove('is-here');
+      delete input.dataset.wasHere;   // removed on purpose: stays empty
+      input.classList.remove('is-here', 'is-invalid');
       syncClear(input);
       list.hidden = true; list.innerHTML = ''; results = [];
       input.focus();
@@ -173,11 +192,15 @@ export function wireSheetSearch() {
         clearTimeout(timer);
         if (ctrl) ctrl.abort();
         list.hidden = true; list.innerHTML = ''; results = [];
-        if (from && from !== input && !from.value.trim()) setHere();
+        leave(active);
       }
       active = input;
       raiseSheet();
-      if (input.dataset.kind === 'here') { input.value = ''; clearPlace(input); input.classList.remove('is-here'); syncClear(input); }
+      input.classList.remove('is-invalid');
+      if (input.dataset.kind === 'here') {   // tapping "My location" empties it for typing
+        input.value = ''; clearPlace(input); input.dataset.wasHere = '1';
+        input.classList.remove('is-here'); syncClear(input);
+      }
       if (input.value.trim().length >= MIN_CHARS && !input.dataset.kind) query(input);
     });
     input.addEventListener('input', () => query(input));
@@ -187,6 +210,27 @@ export function wireSheetSearch() {
     });
   }
   setHere();
+
+  // Up/down button: From and To change places. One empty: the other moves into it and its
+  // own field empties. Both empty: nothing.
+  const to = document.getElementById('toInput');
+  const swap = document.querySelector('.finder-swap');
+  const take = i => ({ value: i.value, data: { ...i.dataset }, here: i.classList.contains('is-here') });
+  function put(i, v) {
+    i.value = v.value;
+    for (const k of ['lat', 'lon', 'id', 'kind', 'wasHere']) delete i.dataset[k];
+    for (const k of ['lat', 'lon', 'id', 'kind']) if (v.data[k] != null) i.dataset[k] = v.data[k];
+    i.classList.toggle('is-here', v.here);
+    syncClear(i);
+    validate(i);
+  }
+  if (swap && from && to) swap.addEventListener('click', () => {
+    if (active) close();
+    const a = take(from), b = take(to);
+    if (!a.value.trim() && !b.value.trim()) return;
+    put(from, b);
+    put(to, a);
+  });
 
   // A tap on an item picks it. click (not pointerdown): a finger that scrolls the list
   // picks nothing, and the list stays open while the keyboard goes away.
