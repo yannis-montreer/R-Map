@@ -80,3 +80,5 @@
 }
 .sheet .rm-clear[hidden] { display: none; }
 .sheet .rm-clear svg { width: 14px; height: 14px; }
+.sheet .rm-clear.is-locate { background: #383d50; color: #8db4fc; }   /* fills in "My location" */
+.sheet .rm-clear.is-locate svg { width: 16px; height: 16px; }

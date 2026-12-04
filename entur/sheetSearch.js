@@ -24,6 +24,7 @@ const MIN_CHARS = 2;
 const ICON_PIN = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>`;
 const ICON_SHOP = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 7V6a5 5 0 0 1 10 0v1h3l-1 14H5L4 7h3Zm2 0h6V6a3 3 0 0 0-6 0v1Z"/></svg>`;
 
+const ICON_LOCATE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 3 3 10.5l7.5 2.9L13.4 21 21 3Z"/></svg>`;
 const ICON_CLEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M7 7l10 10M17 7 7 17"/></svg>`;
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -105,10 +106,24 @@ export function wireSheetSearch() {
     validate(input);
   }
 
-  // Cross on the right of a filled field
-  function syncClear(input) {
-    const b = input.parentElement.querySelector('.rm-clear');
-    if (b) b.hidden = !input.value;
+  // Button on the right of each field: a cross when it holds something; in an empty From / To
+  // a location arrow that fills in "My location" (only if the other one is not already
+  // "My location"). Fields depend on each other, so all are updated together.
+  const journey = inputs.filter(i => i.id === 'fromInput' || i.id === 'toInput');
+  function syncClear() {
+    for (const i of inputs) {
+      const b = i.parentElement.querySelector('.rm-clear');
+      if (!b) continue;
+      let mode = i.value ? 'clear' : '';
+      if (!mode && journey.includes(i) && !journey.some(o => o !== i && o.dataset.kind === 'here')) mode = 'locate';
+      b.hidden = !mode;
+      if (b.dataset.mode !== mode) {
+        b.dataset.mode = mode;
+        b.classList.toggle('is-locate', mode === 'locate');
+        b.innerHTML = mode === 'locate' ? ICON_LOCATE : ICON_CLEAR;
+        b.setAttribute('aria-label', mode === 'locate' ? MY_LOCATION : 'Clear');
+      }
+    }
   }
 
   // Red text: something typed but not picked from the list (shown once the list is closed)
@@ -204,6 +219,12 @@ export function wireSheetSearch() {
     box.appendChild(clear);
     clear.addEventListener('pointerdown', e => e.preventDefault());   // keep the keyboard
     clear.addEventListener('click', () => {
+      if (clear.dataset.mode === 'locate') {   // fill in "My location"
+        for (const o of journey) if (o !== input) delete o.dataset.wasHere;   // only one "My location"
+        setHere(input);
+        if (active) close();
+        return;
+      }
       const wasHere = input.dataset.kind === 'here';
       input.value = '';
       clearPlace(input);
