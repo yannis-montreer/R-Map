@@ -16,6 +16,7 @@
 import { searchPlaces, fmtDistance } from './search.js';
 import { modeGlyphUrl, MODE_ORDER } from './mapIcons.js';
 import { raiseSheet } from './sheet.js';
+import { wireJourney } from './journeyView.js';
 
 export const MY_LOCATION = 'My location';
 const DEBOUNCE_MS = 300;   // wait for a pause in typing (Mapbox bills per request)
@@ -111,6 +112,7 @@ export function wireSheetSearch() {
   // "My location"). Fields depend on each other, so all are updated together.
   const journey = inputs.filter(i => i.id === 'fromInput' || i.id === 'toInput');
   function syncClear() {
+    finder.dispatchEvent(new CustomEvent('rm-fields'));   // the trip search listens (journeyView.js)
     for (const i of inputs) {
       const b = i.parentElement.querySelector('.rm-clear');
       if (!b) continue;
@@ -298,4 +300,6 @@ export function wireSheetSearch() {
     if (inputs.some(i => i.parentElement.contains(t))) return;   // another field: its focus handles it
     close();
   }, true);
+
+  wireJourney();   // trips under the card once From and To are both set
 }

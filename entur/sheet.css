@@ -82,3 +82,42 @@
 .sheet .rm-clear svg { width: 14px; height: 14px; }
 .sheet .rm-clear.is-locate { background: #383d50; color: #8db4fc; }   /* fills in "My location" */
 .sheet .rm-clear.is-locate svg { width: 16px; height: 16px; }
+
+/* Trip results (entur/journeyView.js) */
+.sheet .rm-jr { margin: 0 6px 8px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.sheet .rm-jr[hidden] { display: none; }
+.sheet .rm-jr__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sheet .rm-jr__list li::before { content: none; display: none; }   /* styles.css bullets */
+.sheet .rm-jr__item {
+  display: flex; flex-direction: column; align-items: stretch;   /* styles.css lays list items out in a row */
+  background: #2d2c36; border-radius: 16px; padding: 12px 14px; cursor: pointer;
+  border: 2px solid transparent; -webkit-tap-highlight-color: transparent;
+}
+.sheet .rm-jr__item:active { background: #33323d; }
+.sheet .rm-jr__item.is-selected { border-color: #8db4fc; }
+.sheet .rm-jr__top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.sheet .rm-jr__times { font-size: 18px; font-weight: 600; color: #fffffe; font-variant-numeric: tabular-nums; }
+.sheet .rm-jr__dur { font-size: 15px; color: #b9b9c3; display: inline-flex; align-items: center; gap: 6px; }
+.sheet .rm-jr__notice {
+  width: 18px; height: 18px; border-radius: 50%; background: #f5a623; color: #1b1a21;
+  font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+}
+.sheet .rm-jr__legs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 8px 0 6px; }
+.sheet .rm-jr__badge {
+  min-width: 28px; height: 24px; padding: 0 7px; border-radius: 6px; color: #fff;
+  font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+}
+.sheet .rm-jr__walk { display: inline-flex; align-items: center; gap: 1px; color: #b9b9c3; font-size: 13px; }
+.sheet .rm-jr__walk svg { width: 17px; height: 17px; }
+.sheet .rm-jr__sep { color: #6f6f78; display: inline-flex; }
+.sheet .rm-jr__sep svg { width: 14px; height: 14px; }
+.sheet .rm-jr__board { font-size: 14px; color: #b9b9c3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet .rm-jr__quay {
+  display: inline-block; padding: 0 5px; border-radius: 4px; background: #44485a; color: #fffffe; font-size: 12px;
+}
+.sheet .rm-jr__late { color: #f5a623; }
+.sheet .rm-jr__msg { background: #2d2c36; border-radius: 16px; padding: 14px; color: #b9b9c3; }
+.sheet .rm-jr__more {
+  display: block; width: 100%; margin-top: 8px; padding: 12px; border: 0; border-radius: 14px;
+  background: #333a4f; color: #8db4fc; font-size: 15px; font-weight: 500; cursor: pointer;
+}

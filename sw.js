@@ -9,7 +9,8 @@
 // const CACHE_VERSION = 'rmap-v7'; // added (suggestions list scrolls)
 // const CACHE_VERSION = 'rmap-v8'; // added (suggestions list scrolls with the keyboard down too)
 // const CACHE_VERSION = 'rmap-v9'; // added (cross on My location)
-const CACHE_VERSION = 'rmap-v10'; // added (location button in empty From / To)
+// const CACHE_VERSION = 'rmap-v10'; // added (location button in empty From / To)
+const CACHE_VERSION = 'rmap-v11'; // added (trip search under Find journey)
 
 const APP_SHELL = [
   './',
