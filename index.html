@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>R-Map</title>
+  <link rel="stylesheet" href="styles.css">
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json">
+  <!-- iOS detection: must run before any CSS renders -->
+  <script>
+    (function(){
+      var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+                  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (isIOS) document.documentElement.classList.add('ios');
+    })();
+  </script>
+  <style>
+    /* No bottom tab bar in R-Map: the map page uses the full height */
+    .page-travel .view { padding-bottom: 0; }
+  </style>
+  <meta name="theme-color" content="#212127">
+  <!-- iOS PWA -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="R-Map">
+  <link rel="apple-touch-icon" href="icons/app-icon.svg">
+</head>
+<body>
+
+  <main id="view" class="view">
+  </main>
+
+  <script src="env.js"></script>
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.4.0/mapbox-gl.css" rel="stylesheet">
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.4.0/mapbox-gl.js"></script>
+
+  <script src="cordova.js"></script>
+  <script src="app.bundle.js"></script>
+  <script type="module" src="entur/map.js"></script> <!-- added -->
+
+</body>
+</html>

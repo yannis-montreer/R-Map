@@ -1,0 +1,91 @@
+R-Map: files affected by the cleanup from Router
+==================================================
+
+R-Map was started from a copy of Router, keeping only the map (Travel) page.
+All ticket, inspection, receipt and profile features were removed, along with the
+Ruter branding. The new repo starts with no git history.
+
+REMOVED FILES (not copied from Router)
+--------------------------------------
+data/tickets.js          ticket database (generated ticket numbers and order refs, backdated purchases)
+data/pricedb.js          ticket price table
+data/zones.png           fare zone map
+ticketsView.js           purchase history and ticket list views
+
+icons/ruter_logo_red.svg     Ruter logo
+icons/icon-180.png           red app icon
+icons/Yan.svg
+icons/accessibility.svg
+icons/bell.svg
+icons/bookmark.svg
+icons/buyticket.svg
+icons/buyticket_reis.svg
+icons/calendar.svg
+icons/call.svg
+icons/card.svg
+icons/chat.svg
+icons/chevron-right-expired.svg
+icons/clock.svg
+icons/contact_us.svg
+icons/dashed_box.svg
+icons/discount.svg
+icons/document.svg
+icons/download.svg
+icons/empty.svg
+icons/envelope.svg
+icons/falling-person.svg      inspection error-state illustration
+icons/for_others.svg
+icons/gear.svg
+icons/happy.svg
+icons/happy2.svg
+icons/hourglass.svg
+icons/info.svg
+icons/link.svg
+icons/link2.svg
+icons/lock.svg
+icons/mastercard.svg
+icons/my_location.svg
+icons/overflow.svg
+icons/profile.svg
+icons/profile2.svg
+icons/profile_IOS.svg
+icons/qr.svg
+icons/receipt.svg
+icons/receipt2.svg
+icons/reispick.svg
+icons/share_ios.svg
+icons/star.svg
+icons/ticket.svg
+icons/ticket2.svg
+icons/ticket3.svg
+icons/ticket_IOS.svg
+icons/toggle.svg
+icons/valid-ticket.svg
+icons/visa.svg
+icons/walk.svg
+icons/zone.svg
+
+MODIFIED FILES
+--------------
+app.js           Cut from 2,966 to 375 lines. Removed: ticket creation and backdating,
+                 offset/countdown logic, double-tap ticket activation, the Tickets, Active ticket,
+                 Inspection, Receipt, Purchase history, Buy ticket, Zones, Quick purchase,
+                 Reis, Profile, Settings, Payment, Claim and Contact pages, the database export,
+                 and the personal name in the greeting. Kept: the Travel (map) page.
+index.html       Retitled R-Map; removed the Tickets/Profile tab bar, topbar,
+                 auth-screen styles, Ruter icon and Cloudflare analytics.
+manifest.json    Renamed to R-Map, description changed, new icon.
+sw.js            Cache list cut down to the remaining files; Entur requests are never cached.
+README.md        Rewritten for R-Map.
+
+ADDED FILES
+-----------
+icons/app-icon.svg   new neutral map-pin app icon
+removed.txt          this file
+
+COPIED UNCHANGED
+----------------
+styles.css (still contains unused ticket/profile styles), cordova.js, .gitignore,
+.cordovaignore, .github/workflows/deploy.yml, icons/bus.svg, icons/bus2.svg,
+icons/bus_IOS.svg, icons/Layers_IOS.svg, icons/target_IOS.svg, icons/chevron-right.svg,
+icons/chevron-IOS.svg, icons/pick_up_houses.svg, icons/plus2.svg, icons/scooter.svg

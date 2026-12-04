@@ -1,0 +1,67 @@
+/* entur/map.css — popups for the transit map (loaded by entur/map.js). */
+/* (maplibregl- selectors only matter for test/map-test.html) */
+
+.rm-popup { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+.rm-popup .mapboxgl-popup-content,
+.rm-popup .maplibregl-popup-content {
+  background: #2b2b33;
+  color: #fff;
+  border-radius: 14px;
+  padding: 12px 14px 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .45);
+}
+.rm-popup .mapboxgl-popup-close-button,
+.rm-popup .maplibregl-popup-close-button {
+  color: #fff; font-size: 20px; width: 28px; height: 28px; right: 4px; top: 4px;
+  border-radius: 50%;
+}
+.rm-popup .mapboxgl-popup-close-button:hover,
+.rm-popup .maplibregl-popup-close-button:hover { background: rgba(255, 255, 255, .12); }
+.rm-popup.mapboxgl-popup-anchor-bottom .mapboxgl-popup-tip,
+.rm-popup.mapboxgl-popup-anchor-bottom-left .mapboxgl-popup-tip,
+.rm-popup.mapboxgl-popup-anchor-bottom-right .mapboxgl-popup-tip,
+.rm-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.rm-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.rm-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: #2b2b33; }
+.rm-popup.mapboxgl-popup-anchor-top .mapboxgl-popup-tip,
+.rm-popup.mapboxgl-popup-anchor-top-left .mapboxgl-popup-tip,
+.rm-popup.mapboxgl-popup-anchor-top-right .mapboxgl-popup-tip,
+.rm-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.rm-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.rm-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: #2b2b33; }
+.rm-popup.mapboxgl-popup-anchor-left .mapboxgl-popup-tip,
+.rm-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: #2b2b33; }
+.rm-popup.mapboxgl-popup-anchor-right .mapboxgl-popup-tip,
+.rm-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: #2b2b33; }
+
+.rm-pop { min-width: 200px; font-size: 14px; line-height: 1.35; }
+.rm-pop__title { font-size: 17px; font-weight: 600; padding-right: 22px; }
+.rm-pop__head { display: flex; align-items: center; gap: 8px; padding-right: 22px; }
+.rm-pop__head .rm-pop__title { padding-right: 0; }
+.rm-pop__lines { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 4px; }
+.rm-pop__lines .rm-badge { cursor: pointer; }
+.rm-pop__h { font-size: 13px; color: #b9b9c3; margin: 10px 0 4px; }
+.rm-pop__row { margin: 6px 0 2px; }
+
+.rm-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 28px; height: 22px; padding: 0 6px; border-radius: 6px;
+  color: #fff; font-weight: 700; font-size: 13px; white-space: nowrap;
+}
+
+.rm-deps { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.rm-dep {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px;
+  padding: 6px 4px; border-top: 1px solid rgba(255, 255, 255, .08); cursor: pointer; border-radius: 6px;
+}
+.rm-dep:hover { background: rgba(255, 255, 255, .06); }
+.rm-dep__dest { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-dep__time { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rm-dep__time s { display: block; font-size: 12px; }
+.rm-dep.is-cancelled .rm-dep__dest, .rm-dep.is-cancelled .rm-dep__time { text-decoration: line-through; opacity: .6; }
+
+.rm-live { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3fb27f; margin-right: 6px; vertical-align: middle; }
+.rm-muted { color: #9d9da8; font-size: 13px; }
+.rm-ok { color: #3fb27f; }
+.rm-late { color: #ff6b6b; }
+.rm-early { color: #f5c04a; }

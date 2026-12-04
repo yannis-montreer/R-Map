@@ -1,0 +1,513 @@
+// entur/mapLayer.js — draws stops, live vehicles and the selected route on a Mapbox map.
+//
+//   const detach = attachTransitLayers(map);   // … later: detach();
+//
+// Stops (Ruter only, from zoom 12):
+//   zoom 12–14  clusters, then one dot per stop in its main mode colour
+//   zoom 14–16  one dot per mode, side by side (tram + bus → blue + red); hubs with
+//               metro or train show the dark pill with mode glyphs
+//   zoom 16+    every stop is a pill with its name underneath
+// Vehicles: a disc in the mode colour with a pointer for the direction of travel,
+//   line number on top, gliding between updates.
+// Selecting a stop opens a popup (lines + next departures). A line or departure in it,
+//   or a vehicle, draws that route in the mode colour; clicking empty map clears it.
+//
+// Colours: bus red, train dark blue, metro orange, boat purple, tram light blue.
+
+import { ENTUR_ATTRIBUTION, VEHICLE_FILTER } from './config.js';
+import { createStopsService, fetchStopDetails } from './stops.js';
+import { createVehicleFeed } from './vehicles.js';
+import { fetchServiceJourneyRoute, fetchLineRoute } from './routes.js';
+import {
+  normalizeMode, modeColour, makeIcon, PIXEL_RATIO, MODE_ORDER, PILL_HALF_HEIGHT,
+} from './mapIcons.js';
+
+const EMPTY = () => ({ type: 'FeatureCollection', features: [] });
+
+const SRC = {
+  stops: 'rm-stops',            // clustered, one point per stop
+  flat: 'rm-stops-flat',        // unclustered, one point per stop (pills)
+  modes: 'rm-stop-modes',       // one point per stop × mode (side-by-side dots)
+  vehicles: 'rm-vehicles',
+  routeLine: 'rm-route-line',
+  routeStops: 'rm-route-stops',
+  pin: 'rm-pin',
+};
+
+const L = {
+  routeLine: 'rm-route-line',
+  routeStops: 'rm-route-stops',
+  clusters: 'rm-stop-clusters',
+  clusterCount: 'rm-stop-cluster-count',
+  stopDot: 'rm-stop-dot',
+  stopModes: 'rm-stop-modes',
+  stopHub: 'rm-stop-hub',
+  stopPill: 'rm-stop-pill',
+  vehicles: 'rm-vehicles',
+  vehicleCode: 'rm-vehicle-code',
+  pin: 'rm-pin',
+};
+
+const STOP_LAYERS = [L.clusters, L.clusterCount, L.stopDot, L.stopModes, L.stopHub, L.stopPill];
+const CLICKABLE = [L.vehicles, L.vehicleCode, L.pin, L.routeStops, L.stopPill, L.stopHub, L.stopModes, L.stopDot, L.clusters];
+
+const DOT_SPACING = 15;      // px between side-by-side mode dots
+const MAX_DOTS = 4;
+
+// icon-offset per "<count>-<index>" slot, so dots of one stop sit side by side.
+const SLOT_OFFSETS = (() => {
+  const expr = ['match', ['get', 'slot']];
+  for (let n = 1; n <= MAX_DOTS; n++) for (let i = 0; i < n; i++) {
+    expr.push(`${n}-${i}`, ['literal', [(i - (n - 1) / 2) * DOT_SPACING, 0]]);
+  }
+  expr.push(['literal', [0, 0]]);
+  return expr;
+})();
+
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const sortModes = modes => [...new Set(modes.map(normalizeMode))]
+  .sort((a, b) => MODE_ORDER.indexOf(a) - MODE_ORDER.indexOf(b));
+
+function fmtClock(iso) {
+  const d = new Date(iso);
+  return d.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
+}
+function fmtDeparture(iso) {
+  const min = Math.round((Date.parse(iso) - Date.now()) / 60000);
+  if (min <= 0) return 'Now';
+  if (min < 15) return `${min} min`;
+  return fmtClock(iso);
+}
+function fmtDelay(sec) {
+  if (sec == null) return '';
+  const min = Math.round(sec / 60);
+  if (min === 0) return '<span class="rm-ok">On time</span>';
+  return min > 0 ? `<span class="rm-late">${min} min late</span>` : `<span class="rm-early">${-min} min early</span>`;
+}
+function fmtAgo(ms) {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return `${s} s ago`;
+  return `${Math.round(s / 60)} min ago`;
+}
+const badge = (mode, code, attrs = '') =>
+  `<span class="rm-badge" style="background:${modeColour(mode)}" ${attrs}>${esc(code)}</span>`;
+
+/**
+ * @param {mapboxgl.Map} map
+ * @param {object} [opts]
+ * @param {object} [opts.vehicleFilter] filter for the vehicle feed (see config.js)
+ * @param {number} [opts.minStopZoom=12]
+ * @returns {() => void} detach
+ */
+export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minStopZoom = 12 } = {}) {
+  const mapboxgl = window.mapboxgl;
+  let disposed = false;
+  let stopsFC = EMPTY();
+  let selection = null;        // { kind: 'stop' | 'vehicle', id, … }
+  let popup = null;
+  let raf = 0;
+  let routeToken = 0;
+  let routeShown = false;
+
+  const stops = createStopsService({
+    minZoom: minStopZoom,
+    onData: fc => { stopsFC = fc; pushStops(); },
+    onError: e => console.warn('[rmap] stops:', e.message || e),
+  });
+
+  const feed = createVehicleFeed({
+    filter: vehicleFilter,
+    onChange: kick,
+    onError: e => console.warn('[rmap] vehicles:', e.message || e),
+    onStatus: (s, d) => console.debug('[rmap] vehicle stream:', s, d || ''),
+  });
+
+  const attribution = new mapboxgl.AttributionControl({ compact: true, customAttribution: ENTUR_ATTRIBUTION });
+  map.addControl(attribution, 'top-left');
+
+  // ── sources & layers ────────────────────────────────────────────────────
+
+  function setData(id, data) {
+    const s = map.getSource(id);
+    if (s) s.setData(data);
+  }
+
+  function addAll() {
+    if (disposed || map.getSource(SRC.stops)) return;
+
+    map.addSource(SRC.stops, { type: 'geojson', data: EMPTY(), cluster: true, clusterMaxZoom: 13, clusterRadius: 36 });
+    map.addSource(SRC.flat, { type: 'geojson', data: EMPTY() });
+    map.addSource(SRC.modes, { type: 'geojson', data: EMPTY() });
+    map.addSource(SRC.vehicles, { type: 'geojson', data: EMPTY() });
+    map.addSource(SRC.routeLine, { type: 'geojson', data: EMPTY() });
+    map.addSource(SRC.routeStops, { type: 'geojson', data: EMPTY() });
+    map.addSource(SRC.pin, { type: 'geojson', data: EMPTY() });
+
+    const sym = (extra = {}) => ({
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      ...extra,
+    });
+
+    // Route (below everything else)
+    map.addLayer({
+      id: L.routeLine, type: 'line', source: SRC.routeLine,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': ['get', 'colour'],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3, 13, 5, 16, 8],
+        'line-opacity': ['case', ['get', 'approximate'], 0.6, 0.95],
+      },
+    });
+    map.addLayer({
+      id: L.routeStops, type: 'symbol', source: SRC.routeStops,
+      layout: sym({
+        'icon-image': ['concat', ['case', ['get', 'terminal'], 'rm-dotL|', 'rm-dot|'], ['get', 'mode']],
+      }),
+    });
+
+    // Stops
+    map.addLayer({
+      id: L.clusters, type: 'circle', source: SRC.stops, filter: ['has', 'point_count'],
+      paint: {
+        'circle-color': '#3a3a44',
+        'circle-opacity': 0.92,
+        'circle-radius': ['step', ['get', 'point_count'], 12, 10, 15, 50, 19],
+        'circle-stroke-width': 1.5,
+        'circle-stroke-color': 'rgba(255,255,255,0.85)',
+      },
+    });
+    map.addLayer({
+      id: L.clusterCount, type: 'symbol', source: SRC.stops, filter: ['has', 'point_count'],
+      layout: sym({ 'icon-image': ['concat', 'rm-count|', ['get', 'point_count_abbreviated']] }),
+    });
+    map.addLayer({
+      id: L.stopDot, type: 'symbol', source: SRC.stops, maxzoom: 14,
+      filter: ['!', ['has', 'point_count']],
+      layout: sym({ 'icon-image': ['concat', 'rm-dot|', ['get', 'dotMode']] }),
+    });
+    map.addLayer({
+      id: L.stopModes, type: 'symbol', source: SRC.modes, minzoom: 14, maxzoom: 16,
+      filter: ['!', ['get', 'hub']],
+      layout: sym({ 'icon-image': ['concat', 'rm-dot|', ['get', 'mode']], 'icon-offset': SLOT_OFFSETS }),
+    });
+    map.addLayer({
+      id: L.stopHub, type: 'symbol', source: SRC.flat, minzoom: 14, maxzoom: 16,
+      filter: ['get', 'hub'],
+      layout: sym({ 'icon-image': ['get', 'pillIcon'] }),
+    });
+    map.addLayer({
+      id: L.stopPill, type: 'symbol', source: SRC.flat, minzoom: 16,
+      layout: sym({
+        'icon-image': ['get', 'pillNamedIcon'],
+        'icon-anchor': 'top',
+        'icon-offset': ['literal', [0, -PILL_HALF_HEIGHT - 2]],
+        'symbol-sort-key': ['case', ['get', 'hub'], 0, 1],
+      }),
+    });
+
+    // Vehicles
+    map.addLayer({
+      id: L.vehicles, type: 'symbol', source: SRC.vehicles, minzoom: 9,
+      layout: sym({
+        'icon-image': ['concat', 'rm-veh|', ['get', 'mode']],
+        'icon-rotate': ['get', 'bearing'],
+        'icon-rotation-alignment': 'map',
+        'icon-pitch-alignment': 'map',
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 13, 0.85, 16, 1],
+      }),
+    });
+    map.addLayer({
+      id: L.vehicleCode, type: 'symbol', source: SRC.vehicles, minzoom: 12,
+      layout: sym({
+        'icon-image': ['get', 'codeIcon'],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.85, 16, 1],
+      }),
+    });
+
+    // Selected stop
+    map.addLayer({
+      id: L.pin, type: 'symbol', source: SRC.pin,
+      layout: sym({ 'icon-image': ['concat', 'rm-pin|', ['get', 'mode']], 'icon-anchor': 'bottom', 'icon-offset': [0, -4] }),
+    });
+
+    pushStops();
+    applyStopVisibility();
+    kick();
+    onMoveEnd();
+  }
+
+  function onImageMissing(e) {
+    if (!e.id || !e.id.startsWith('rm-') || map.hasImage(e.id)) return;
+    const img = makeIcon(e.id);
+    if (img) map.addImage(e.id, img, { pixelRatio: PIXEL_RATIO });
+  }
+
+  // ── stops ───────────────────────────────────────────────────────────────
+
+  function pushStops() {
+    const flat = [], modes = [];
+    for (const f of stopsFC.features) {
+      const p = f.properties;
+      const ms = sortModes(String(p.modes || p.mode).split(',')).slice(0, MAX_DOTS);
+      const hub = ms.includes('metro') || ms.includes('rail');
+      const props = {
+        id: p.id, name: p.name, lines: p.lines, modes: ms.join(','), hub,
+        dotMode: ms[0] || 'other',
+        pillIcon: `rm-pill|${ms.join(',')}|0|`,
+        pillNamedIcon: `rm-pill|${ms.join(',')}|0|${encodeURIComponent(p.name)}`,
+      };
+      flat.push({ type: 'Feature', id: f.id, geometry: f.geometry, properties: props });
+      ms.forEach((m, i) => modes.push({
+        type: 'Feature', geometry: f.geometry,
+        properties: { id: p.id, name: p.name, mode: m, hub, slot: `${ms.length}-${i}` },
+      }));
+    }
+    setData(SRC.stops, { type: 'FeatureCollection', features: flat });
+    setData(SRC.flat, { type: 'FeatureCollection', features: flat });
+    setData(SRC.modes, { type: 'FeatureCollection', features: modes });
+  }
+
+  function applyStopVisibility() {
+    const v = routeShown ? 'none' : 'visible';
+    for (const id of STOP_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
+  }
+
+  function onMoveEnd() {
+    const b = map.getBounds();
+    stops.onViewportChange(
+      { minLat: b.getSouth(), minLon: b.getWest(), maxLat: b.getNorth(), maxLon: b.getEast() },
+      map.getZoom(),
+    );
+  }
+
+  // ── vehicles (animation loop) ───────────────────────────────────────────
+
+  function kick() {
+    if (!raf && !disposed) raf = requestAnimationFrame(frame);
+  }
+
+  function frame(now) {
+    raf = 0;
+    if (disposed) return;
+    const fc = feed.toGeoJSON(now);
+    let selected = null;
+    for (const f of fc.features) {
+      const p = f.properties;
+      p.mode = normalizeMode(p.mode);
+      p.codeIcon = `rm-vehcode|${encodeURIComponent(p.publicCode || '')}`;
+      if (selection && selection.kind === 'vehicle' && f.id === selection.id) selected = f;
+    }
+    setData(SRC.vehicles, fc);
+
+    if (selection && selection.kind === 'vehicle') {
+      if (!selected) clearSelection();              // vehicle went stale and was dropped
+      else if (popup) {
+        popup.setLngLat(selected.geometry.coordinates);
+        if (selected.properties.lastUpdated !== selection.lastUpdated) {
+          selection.lastUpdated = selected.properties.lastUpdated;
+          popup.setHTML(vehicleHtml(selected.properties));
+        }
+      }
+    }
+    if (feed.isAnimating(now)) kick();
+  }
+
+  // ── selection, popups, routes ───────────────────────────────────────────
+
+  function openPopup(lngLat, html, offset) {
+    closePopup();
+    popup = new mapboxgl.Popup({ className: 'rm-popup', maxWidth: '320px', offset, focusAfterOpen: false })
+      .setLngLat(lngLat).setHTML(html).addTo(map);
+    popup.on('close', onPopupClosed);
+    popup.getElement().addEventListener('click', onPopupClick);
+  }
+
+  function closePopup() {
+    if (!popup) return;
+    popup.off('close', onPopupClosed);
+    popup.remove();
+    popup = null;
+  }
+
+  function onPopupClosed() {   // user pressed × on the popup
+    popup = null;
+    clearSelection();
+  }
+
+  function clearSelection() {
+    selection = null;
+    closePopup();
+    clearRoute();
+    setData(SRC.pin, EMPTY());
+  }
+
+  function clearRoute() {
+    routeToken++;
+    routeShown = false;
+    setData(SRC.routeLine, EMPTY());
+    setData(SRC.routeStops, EMPTY());
+    applyStopVisibility();
+  }
+
+  async function showRoute(load, { fit = true } = {}) {
+    const token = ++routeToken;
+    let r;
+    try { r = await load(); } catch (e) { console.warn('[rmap] route:', e.message || e); return; }
+    if (token !== routeToken || disposed || !r || !r.line.features.length) return;
+
+    const mode = normalizeMode(r.meta.mode);
+    const colour = modeColour(mode);
+    const line = { type: 'FeatureCollection', features: r.line.features.map(f => ({
+      ...f, properties: { ...f.properties, colour, approximate: !!f.properties.approximate },
+    })) };
+    const stopsOnRoute = { type: 'FeatureCollection', features: r.stops.features.map(f => ({
+      ...f, properties: { ...f.properties, mode, terminal: !!f.properties.terminal },
+    })) };
+    setData(SRC.routeLine, line);
+    setData(SRC.routeStops, stopsOnRoute);
+    routeShown = true;
+    applyStopVisibility();
+
+    if (fit) {
+      const b = new mapboxgl.LngLatBounds();
+      for (const f of line.features) for (const c of f.geometry.coordinates) b.extend(c);
+      if (!b.isEmpty()) map.fitBounds(b, { padding: 50, maxZoom: 15, duration: 700 });
+    }
+  }
+
+  function selectStop(props, coordinates) {
+    selection = { kind: 'stop', id: props.id };
+    clearRoute();
+    const mode = props.dotMode || props.mode || (props.modes || '').split(',')[0] || 'other';
+    setData(SRC.pin, { type: 'FeatureCollection', features: [
+      { type: 'Feature', geometry: { type: 'Point', coordinates }, properties: { mode } },
+    ] });
+    openPopup(coordinates, `<div class="rm-pop"><div class="rm-pop__title">${esc(props.name)}</div><div class="rm-muted">Loading departures…</div></div>`, [0, -62]);
+
+    const sel = selection;
+    fetchStopDetails(props.id, { departures: 12 }).then(d => {
+      if (selection !== sel || !popup) return;
+      popup.setHTML(stopHtml(d || { name: props.name, lines: [], departures: [] }));
+    }).catch(e => {
+      if (selection !== sel || !popup) return;
+      popup.setHTML(`<div class="rm-pop"><div class="rm-pop__title">${esc(props.name)}</div><div class="rm-muted">Could not load departures.</div></div>`);
+      console.warn('[rmap] stop details:', e.message || e);
+    });
+  }
+
+  function stopHtml(d) {
+    const lines = d.lines.filter(l => l.ruter).length ? d.lines.filter(l => l.ruter) : d.lines;
+    const deps = d.departures.map(x => `
+      <li class="rm-dep${x.cancelled ? ' is-cancelled' : ''}" data-sj="${esc(x.serviceJourneyId)}" title="Show route">
+        ${badge(x.mode, x.publicCode)}
+        <span class="rm-dep__dest">${esc(x.destination)}${x.platform ? `<span class="rm-muted"> · ${esc(x.platform)}</span>` : ''}</span>
+        <span class="rm-dep__time">${x.realtime ? '<i class="rm-live"></i>' : ''}${fmtDeparture(x.expected)}
+          ${Math.abs(x.delaySeconds) >= 60 ? `<s class="rm-muted">${fmtClock(x.aimed)}</s>` : ''}</span>
+      </li>`).join('');
+    return `<div class="rm-pop">
+      <div class="rm-pop__title">${esc(d.name)}</div>
+      <div class="rm-pop__lines">${lines.map(l => badge(l.mode, l.publicCode, `data-line="${esc(l.id)}" title="${esc(l.name || '')}"`)).join('')}</div>
+      <div class="rm-pop__h">Departures</div>
+      ${deps ? `<ul class="rm-deps">${deps}</ul>` : '<div class="rm-muted">No departures in the next 2 hours.</div>'}
+    </div>`;
+  }
+
+  function vehicleHtml(p) {
+    return `<div class="rm-pop">
+      <div class="rm-pop__head">${badge(p.mode, p.publicCode || '?')}<span class="rm-pop__title">${esc(p.destination || p.lineName || 'Vehicle')}</span></div>
+      ${p.lineName && p.lineName !== p.destination ? `<div class="rm-muted">${esc(p.lineName)}</div>` : ''}
+      <div class="rm-pop__row">${fmtDelay(p.delaySeconds) || '<span class="rm-muted">No delay info</span>'}</div>
+      <div class="rm-muted">Updated ${fmtAgo(p.lastUpdated)}${p.codespace ? ` · ${esc(p.codespace)}` : ''}</div>
+    </div>`;
+  }
+
+  function selectVehicle(props, coordinates) {
+    selection = { kind: 'vehicle', id: props.id, lastUpdated: props.lastUpdated };
+    setData(SRC.pin, EMPTY());
+    clearRoute();
+    openPopup(coordinates, vehicleHtml(props), 18);
+    if (props.serviceJourneyId) showRoute(() => fetchServiceJourneyRoute(props.serviceJourneyId));
+  }
+
+  function onPopupClick(e) {
+    const lineEl = e.target.closest('[data-line]');
+    if (lineEl) { showRoute(() => fetchLineRoute(lineEl.dataset.line)); return; }
+    const depEl = e.target.closest('[data-sj]');
+    if (depEl && depEl.dataset.sj) showRoute(() => fetchServiceJourneyRoute(depEl.dataset.sj));
+  }
+
+  // ── input ───────────────────────────────────────────────────────────────
+
+  function hitTest(point) {
+    const layers = CLICKABLE.filter(id => map.getLayer(id));
+    const r = 10;   // finger-friendly tolerance
+    return map.queryRenderedFeatures([[point.x - r, point.y - r], [point.x + r, point.y + r]], { layers });
+  }
+
+  function onClick(e) {
+    const hits = hitTest(e.point);
+    if (!hits.length) { clearSelection(); return; }
+    const f = hits[0];
+    const coords = f.geometry.coordinates.slice();
+    switch (f.layer.id) {
+      case L.vehicles:
+      case L.vehicleCode:
+        selectVehicle(f.properties, coords);
+        break;
+      case L.clusters: {
+        const src = map.getSource(SRC.stops);
+        src.getClusterExpansionZoom(f.properties.cluster_id, (err, zoom) => {
+          if (!err) map.easeTo({ center: coords, zoom: Math.max(zoom, 14) });
+        });
+        break;
+      }
+      case L.pin:
+        break;   // already selected
+      case L.routeStops:
+        selectStop({ id: f.properties.id, name: f.properties.name, mode: f.properties.mode }, coords);
+        break;
+      default: {
+        // stop layers: look the full stop up (the per-mode dots carry only a subset)
+        const full = stopsFC.features.find(s => s.properties.id === f.properties.id);
+        const p = full ? full.properties : f.properties;
+        const ms = sortModes(String(p.modes || p.mode || '').split(','));
+        selectStop({ id: p.id, name: p.name, dotMode: ms[0] }, full ? full.geometry.coordinates : coords);
+      }
+    }
+  }
+
+  function onMouseMove(e) {
+    map.getCanvas().style.cursor = hitTest(e.point).length ? 'pointer' : '';
+  }
+
+  // ── wiring ──────────────────────────────────────────────────────────────
+
+  map.on('styleimagemissing', onImageMissing);
+  map.on('style.load', addAll);         // also re-adds everything after a style switch
+  map.on('moveend', onMoveEnd);
+  map.on('click', onClick);
+  map.on('mousemove', onMouseMove);
+  if (map.isStyleLoaded()) addAll();
+  feed.start();
+
+  return function detach() {
+    disposed = true;
+    cancelAnimationFrame(raf);
+    feed.stop();
+    stops.dispose();
+    closePopup();
+    map.off('styleimagemissing', onImageMissing);
+    map.off('style.load', addAll);
+    map.off('moveend', onMoveEnd);
+    map.off('click', onClick);
+    map.off('mousemove', onMouseMove);
+    try {
+      map.removeControl(attribution);
+      for (const id of Object.values(L)) if (map.getLayer(id)) map.removeLayer(id);
+      for (const id of Object.values(SRC)) if (map.getSource(id)) map.removeSource(id);
+    } catch { /* map already gone */ }
+  };
+}

@@ -1,0 +1,274 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entur data tests</title>
+  <style>
+    :root { --bg: #212127; --fg: #fbfbfc; --muted: #9a9ca5; --ok: #5bd88a; --bad: #f14341; --warn: #f5b942; }
+    body { background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 16px; }
+    h1 { font-size: 18px; margin: 0 0 12px; }
+    .row { padding: 6px 0; border-bottom: 1px solid #33333d; }
+    .pass { color: var(--ok); } .fail { color: var(--bad); } .info { color: var(--warn); }
+    .detail { color: var(--muted); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+    #summary { margin-top: 12px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Entur data layer — live tests</h1>
+  <div id="log"></div>
+  <div id="summary">Running…</div>
+
+<script type="module">
+import { ET_CLIENT_NAME, ENDPOINTS } from '../entur/config.js';
+import { createStopsService, fetchStopDetails } from '../entur/stops.js';
+import { createVehicleFeed } from '../entur/vehicles.js';
+import { createSubscription } from '../entur/graphqlWs.js';
+import { fetchLineRoute, fetchServiceJourneyRoute } from '../entur/routes.js';
+import { decodePolyline } from '../entur/polyline.js';
+
+const log = document.getElementById('log');
+const results = [];
+window.__results = results;
+
+function row(cls, label, detail) {
+  const d = document.createElement('div');
+  d.className = 'row';
+  d.innerHTML = `<span class="${cls}">${cls === 'pass' ? '✔' : cls === 'fail' ? '✘' : 'ℹ'} ${label}</span>` +
+    (detail ? `<div class="detail"></div>` : '');
+  if (detail) d.querySelector('.detail').textContent = detail;
+  log.appendChild(d);
+}
+async function test(name, fn) {
+  try {
+    const detail = await fn();
+    results.push({ name, ok: true, detail });
+    row('pass', name, detail);
+  } catch (e) {
+    results.push({ name, ok: false, detail: String(e && e.stack || e) });
+    row('fail', name, String(e && e.message || e));
+  }
+}
+const info = (name, detail) => { results.push({ name, info: true, detail }); row('info', name, detail); };
+const assert = (c, msg) => { if (!c) throw new Error(msg); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// Count network calls and check the client-name header on every Entur request.
+let fetchCalls = 0, missingHeader = 0;
+const realFetch = window.fetch.bind(window);
+window.fetch = (url, opts = {}) => {
+  if (String(url).includes('entur.io')) {
+    fetchCalls++;
+    if (!opts.headers || opts.headers['ET-Client-Name'] !== ET_CLIENT_NAME) missingHeader++;
+  }
+  return realFetch(url, opts);
+};
+
+const CENTRAL_OSLO = { minLat: 59.905, minLon: 10.72, maxLat: 59.925, maxLon: 10.77 };
+const OSLO_AREA    = { minLat: 59.80,  minLon: 10.50, maxLat: 60.05,  maxLon: 11.00 };
+let someStop = null;
+
+// ── Stops ──────────────────────────────────────────────────────────────────
+const stops = createStopsService();
+
+await test('Stops: load central Oslo bbox (Ruter only)', async () => {
+  const before = fetchCalls;
+  const fc = await stops.load(CENTRAL_OSLO);
+  assert(fc.features.length > 10, `only ${fc.features.length} stops`);
+  assert(fetchCalls - before === 1, `expected 1 request, got ${fetchCalls - before}`);
+  for (const f of fc.features) {
+    assert(f.properties.lineCount > 0, `${f.properties.name} has no Ruter line`);
+    const codes = f.properties.lines.split(' ');
+    assert(new Set(codes).size === codes.length, `${f.properties.name} repeats a line code: ${f.properties.lines}`);
+  }
+  someStop = fc.features.find(f => /Jernbanetorget/.test(f.properties.name)) || fc.features[0];
+  const modes = [...new Set(fc.features.map(f => f.properties.mode))].join(', ');
+  return `${fc.features.length} stops, modes: ${modes}. e.g. ${someStop.properties.name} → lines ${someStop.properties.lines}`;
+});
+
+await test('Stops: same bbox again is served from cache (0 requests)', async () => {
+  const before = fetchCalls;
+  const fc = await stops.load(CENTRAL_OSLO);
+  assert(fetchCalls === before, `made ${fetchCalls - before} requests`);
+  return `${fc.features.length} stops, 0 requests`;
+});
+
+await test('Stops: panning only fetches the new strip', async () => {
+  const before = fetchCalls;
+  const moved = { ...CENTRAL_OSLO, minLon: CENTRAL_OSLO.minLon + 0.04, maxLon: CENTRAL_OSLO.maxLon + 0.04 };
+  const fc = await stops.load(moved);
+  assert(fetchCalls - before === 1, `expected 1 request, got ${fetchCalls - before}`);
+  return `${fc.features.length} stops after pan, ${stops._cache.tiles.size} tiles cached`;
+});
+
+await test('Stops: 6 rapid moveends are debounced into 1 request', async () => {
+  let calls = 0, lastFc = null;
+  const s = createStopsService({ debounceMs: 300, onData: fc => { calls++; lastFc = fc; } });
+  const before = fetchCalls;
+  for (let i = 0; i < 6; i++) {
+    s.onViewportChange({ minLat: 59.93 + i * 0.001, minLon: 10.70, maxLat: 59.95 + i * 0.001, maxLon: 10.74 }, 14);
+    await sleep(50);
+  }
+  await sleep(2500);
+  assert(calls === 1, `onData fired ${calls} times`);
+  assert(fetchCalls - before === 1, `made ${fetchCalls - before} requests`);
+  return `1 request, ${lastFc.features.length} stops`;
+});
+
+await test('Stops: below minZoom nothing is fetched', async () => {
+  let got = null;
+  const s = createStopsService({ debounceMs: 10, onData: fc => { got = fc; } });
+  const before = fetchCalls;
+  s.onViewportChange(OSLO_AREA, 10);
+  await sleep(200);
+  assert(got && got.features.length === 0, 'expected empty collection');
+  assert(fetchCalls === before, 'should not fetch');
+  return 'empty collection, 0 requests';
+});
+
+await test('Stops: popup details (lines + next departures)', async () => {
+  const d = await fetchStopDetails(someStop.properties.id, { departures: 8 });
+  assert(d && d.name, 'no stop');
+  assert(d.lines.length > 0, 'no lines');
+  assert(d.departures.length > 0, 'no departures');
+  const deps = d.departures.slice(0, 4).map(x =>
+    `${x.publicCode} ${x.destination} ${x.expected.slice(11, 16)}${x.delaySeconds ? ` (${x.delaySeconds > 0 ? '+' : ''}${x.delaySeconds}s)` : ''}`).join(' | ');
+  return `${d.name}: ${d.lines.length} lines (${d.lines.map(l => l.publicCode).join(' ')})\nNext: ${deps}`;
+});
+
+// ── Routes ─────────────────────────────────────────────────────────────────
+await test('Polyline: decodes to points in Oslo', async () => {
+  const pts = decodePolyline('gzulJyqo`AXAf@Ed@EH?FAFAFABADADCDCBA@A@A');
+  const [lon, lat] = pts[0];
+  assert(lat > 59.8 && lat < 60.1 && lon > 10.5 && lon < 11, `first point ${lat},${lon}`);
+  return `${pts.length} points, first ${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+});
+
+await test('Routes: line RUT:Line:18 (both directions + stops)', async () => {
+  const r = await fetchLineRoute('RUT:Line:18');
+  assert(r.line.features.length >= 1, 'no geometry');
+  assert(r.stops.features.length > 10, `only ${r.stops.features.length} stops`);
+  const n = r.line.features.map(f => `${f.properties.direction}: ${f.geometry.coordinates.length} pts`).join(', ');
+  const before = fetchCalls;
+  await fetchLineRoute('RUT:Line:18');
+  assert(fetchCalls === before, 'second call was not cached');
+  return `${r.meta.publicCode} ${r.meta.name} ${r.meta.colour} — ${n}, ${r.stops.features.length} stops (cached on 2nd call)`;
+});
+
+// ── Vehicles ───────────────────────────────────────────────────────────────
+await test('Vehicles: interpolation glides between updates', async () => {
+  const feed = createVehicleFeed({ animMs: 1000 });
+  const t0 = performance.now();
+  const mk = (lat, lon, sec) => ({ vehicleId: 'T1', mode: 'TRAM', location: { latitude: lat, longitude: lon }, lastUpdatedEpochSecond: sec, bearing: 90 });
+  const now = Date.now() / 1000;
+  feed._ingest([mk(59.91, 10.75, now - 10)], t0);
+  feed._ingest([mk(59.91, 10.76, now)], t0);
+  const mid = feed.toGeoJSON(t0 + 500).features[0].geometry.coordinates[0];
+  const end = feed.toGeoJSON(t0 + 1500).features[0].geometry.coordinates[0];
+  assert(mid > 10.75 && mid < 10.76, `mid lon ${mid}`);
+  assert(Math.abs(end - 10.76) < 1e-9, `end lon ${end}`);
+  assert(feed.isAnimating(t0 + 500) && !feed.isAnimating(t0 + 1500), 'isAnimating wrong');
+  return `lon at 50%: ${mid.toFixed(5)}, at end: ${end.toFixed(5)}`;
+});
+
+await test('Vehicles: stale vehicles are dropped', async () => {
+  const feed = createVehicleFeed({ staleMs: 120000 });
+  const now = Date.now() / 1000;
+  feed._ingest([
+    { vehicleId: 'fresh', location: { latitude: 59.9, longitude: 10.7 }, lastUpdatedEpochSecond: now - 30 },
+    { vehicleId: 'old',   location: { latitude: 59.9, longitude: 10.7 }, lastUpdatedEpochSecond: now - 300 },
+  ]);
+  const removed = feed.prune();
+  assert(removed === 1 && feed.size === 1 && feed.get('fresh'), `removed ${removed}, size ${feed.size}`);
+  return 'kept the 30 s old vehicle, dropped the 5 min old one';
+});
+
+await test('Vehicles: initial query with codespace RUT', async () => {
+  const feed = createVehicleFeed({ filter: { codespaceId: 'RUT' } });
+  await feed.resync();
+  const n = feed.size;
+  if (n === 0) info('Vehicles: Entur currently returns 0 vehicles for codespace RUT',
+    'Ruter does not publish positions to the Entur vehicle feed at the moment. The query itself succeeded.');
+  return `${n} Ruter vehicles`;
+});
+
+let osloFeed, statuses = [], updates = 0;
+await test('Vehicles: initial query, Oslo bounding box (all operators)', async () => {
+  osloFeed = createVehicleFeed({
+    filter: { boundingBox: OSLO_AREA },
+    onChange: () => updates++,
+    onStatus: (s, d) => statuses.push(s + (d && d.delayMs ? ` ${d.delayMs}ms` : '')),
+  });
+  await osloFeed.resync();
+  assert(osloFeed.size > 0, 'no vehicles in Oslo');
+  const fc = osloFeed.toGeoJSON();
+  const modes = {};
+  for (const f of fc.features) modes[f.properties.mode] = (modes[f.properties.mode] || 0) + 1;
+  const f = fc.features[0].properties;
+  return `${osloFeed.size} vehicles ${JSON.stringify(modes)}\ne.g. ${f.publicCode} → ${f.destination}, delay ${f.delaySeconds}s, bearing ${Math.round(f.bearing)}°`;
+});
+
+await test('Vehicles: graphql-ws subscription connects and streams updates', async () => {
+  // Snapshot positions, subscribe, wait for updates.
+  const snap = new Map(osloFeed.toGeoJSON().features.map(f => [f.id, f.properties.lastUpdated]));
+  updates = 0;
+  osloFeed.start();
+  const deadline = Date.now() + 45000;
+  let movedIds = 0;
+  while (Date.now() < deadline) {
+    await sleep(1000);
+    movedIds = osloFeed.toGeoJSON().features.filter(f => snap.has(f.id) && f.properties.lastUpdated > snap.get(f.id)).length;
+    if (statuses.includes('open') && movedIds >= 3) break;
+  }
+  assert(statuses.includes('open'), `never opened; statuses: ${statuses.join(' → ')}`);
+  assert(movedIds > 0, `no vehicle got a newer position in 45 s (statuses: ${statuses.join(' → ')})`);
+  return `statuses: ${statuses.join(' → ')}; ${movedIds} vehicles got newer positions; ${updates} change events`;
+});
+
+await test('Routes: service journey of a live vehicle', async () => {
+  const f = osloFeed.toGeoJSON().features.find(x => x.properties.serviceJourneyId);
+  assert(f, 'no vehicle with a service journey');
+  const r = await fetchServiceJourneyRoute(f.properties.serviceJourneyId);
+  assert(r && r.line.features.length === 1, 'no route');
+  const ls = r.line.features[0];
+  return `${r.meta.publicCode} (${f.properties.serviceJourneyId}): ${ls.geometry.coordinates.length} pts${ls.properties.approximate ? ' (approx.)' : ''}, ${r.stops.features.length} stops`;
+});
+
+await test('Vehicles: stop() closes the socket (pause path)', async () => {
+  osloFeed.stop();
+  await sleep(300);
+  assert(statuses[statuses.length - 1] === 'closed', `last status ${statuses[statuses.length - 1]}`);
+  return statuses.slice(-2).join(' → ');
+});
+
+await test('graphql-ws: reconnects with growing backoff on failure', async () => {
+  const seen = [];
+  const sub = createSubscription({
+    url: 'wss://api.entur.io/realtime/v2/vehicles/does-not-exist',
+    query: 'subscription { vehicles { vehicleId } }',
+    onNext: () => {},
+    onStatus: (s, d) => { if (s === 'retrying') seen.push(d.delayMs); },
+    minBackoffMs: 200, maxBackoffMs: 2000,
+  });
+  sub.start();
+  await sleep(4000);
+  sub.stop('disposed');
+  assert(seen.length >= 3, `only ${seen.length} retries`);
+  // jittered exponential: each window [base/2, base]; base doubles
+  assert(seen[2] >= 400, `third delay ${seen[2]} too small`);
+  return `retry delays (ms): ${seen.join(', ')}`;
+});
+
+await test('Every Entur HTTP request carried ET-Client-Name', async () => {
+  assert(missingHeader === 0, `${missingHeader} requests without header`);
+  return `${fetchCalls} requests, header "${ET_CLIENT_NAME}"`;
+});
+
+const failed = results.filter(r => r.ok === false).length;
+const passed = results.filter(r => r.ok).length;
+document.getElementById('summary').textContent = `${passed} passed, ${failed} failed`;
+document.getElementById('summary').className = failed ? 'fail' : 'pass';
+window.__done = true;
+</script>
+</body>
+</html>

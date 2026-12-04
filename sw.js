@@ -1,0 +1,73 @@
+// sw.js — Cache-first service worker for the R-Map PWA
+// Bump CACHE_VERSION when deploying changes (forces old cache to be replaced)
+const CACHE_VERSION = 'rmap-v1';
+
+const APP_SHELL = [
+  './',
+  './index.html',
+  './styles.css',
+  './app.bundle.js',
+  './env.js',
+  './cordova.js',
+  './icons/app-icon.svg',
+  './icons/bus.svg',
+  './icons/bus2.svg',
+  './icons/bus_IOS.svg',
+  './icons/Layers_IOS.svg',
+  './icons/target_IOS.svg',
+  './icons/chevron-IOS.svg',
+  './icons/chevron-right.svg',
+  './icons/pick_up_houses.svg',
+  './icons/plus2.svg',
+  './icons/scooter.svg',
+];
+
+// Install: cache all app shell files
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(CACHE_VERSION).then(cache =>
+      // Individual adds so one missing file doesn't abort the whole cache;
+      // cache:'reload' bypasses the HTTP cache so a new SW never stores stale files
+      Promise.allSettled(
+        APP_SHELL.map(url => cache.add(new Request(url, { cache: 'reload' })).catch(err => {
+          console.warn('[SW] Failed to cache:', url, err);
+        }))
+      )
+    ).then(() => self.skipWaiting())
+  );
+});
+
+// Activate: delete old caches
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys().then(keys =>
+      Promise.all(keys.filter(key => key !== CACHE_VERSION).map(key => caches.delete(key)))
+    ).then(() => self.clients.claim())
+  );
+});
+
+// Fetch: network-only for live data (Mapbox, Entur), cache-first for the app shell
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url);
+
+  if (url.hostname.includes('mapbox.com') || url.hostname.includes('mapbox.net')) {
+    event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+    return;
+  }
+  // Entur data is realtime and POSTed — never serve it from cache
+  if (url.hostname.endsWith('entur.io') || event.request.method !== 'GET') return;
+  if (url.pathname.includes('/entur/')) return; // added
+
+  event.respondWith(
+    caches.match(event.request).then(cached => {
+      if (cached) return cached;
+      return fetch(event.request).then(response => {
+        if (response && response.status === 200) {
+          const clone = response.clone();
+          caches.open(CACHE_VERSION).then(cache => cache.put(event.request, clone));
+        }
+        return response;
+      });
+    })
+  );
+});
