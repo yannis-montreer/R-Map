@@ -164,7 +164,6 @@ function dot(mode, d) {
   const { ctx } = k, c = (d + 4) / 2;
   ctx.beginPath(); ctx.arc(c, c, d / 2, 0, Math.PI * 2);
   ctx.fillStyle = MODE_COLOURS[mode] || MODE_COLOURS.other; ctx.fill();
-  ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke();
   ctx.beginPath(); ctx.arc(c, c, d * 0.17, 0, Math.PI * 2);
   ctx.fillStyle = '#ffffff'; ctx.fill();
   return toImage(k);

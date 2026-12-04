@@ -3,8 +3,9 @@
 //   const detach = attachTransitLayers(map);   // … later: detach();
 //
 // Stops (Ruter lines + trains, from zoom 12):
-//   zoom 12–15.5  one dot per mode, side by side (tram + bus → blue + red); metro
-//                 stations show the dark pill with mode glyphs
+//   zoom 12–13    metro stations only: a small, faded dark pill with mode glyphs
+//   zoom 13–15.5  one dot per mode, side by side (tram + bus → blue + red); metro
+//                 stations keep the small pill, growing and brightening with zoom
 //   zoom 15.5+    a coloured tile per mode with the name underneath (metro stations
 //                 keep the dark pill, now with the name)
 // Vehicles: hidden on the general view. Once a line, departure or vehicle is selected,
@@ -56,6 +57,7 @@ const CLICKABLE = [L.vehicles, L.vehicleCode, L.pin, L.routeStops, L.stopPill, L
 const DOT_SPACING = 15;      // px between side-by-side mode dots
 const MAX_DOTS = 4;
 const TILE_ZOOM = 15.5;      // from here stops are named tiles instead of dots
+const DOT_ZOOM = 13;         // stop dots start here; below it only metro stations show
 
 // icon-offset per "<count>-<index>" slot, so dots of one stop sit side by side.
 const SLOT_OFFSETS = (() => {
@@ -200,14 +202,23 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       layout: sym({ 'icon-image': ['concat', 'rm-dot|', ['get', 'dotMode']] }),
     });
     map.addLayer({
-      id: L.stopModes, type: 'symbol', source: SRC.modes, minzoom: minStopZoom, maxzoom: TILE_ZOOM,
+      id: L.stopModes, type: 'symbol', source: SRC.modes, minzoom: Math.max(minStopZoom, DOT_ZOOM), maxzoom: TILE_ZOOM,
       filter: ['!', ['get', 'hub']],
-      layout: sym({ 'icon-image': ['concat', 'rm-dot|', ['get', 'mode']], 'icon-offset': SLOT_OFFSETS }),
+      layout: sym({
+        'icon-image': ['concat', 'rm-dot|', ['get', 'mode']],
+        'icon-offset': SLOT_OFFSETS,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.85, 15, 1],
+      }),
     });
     map.addLayer({
       id: L.stopHub, type: 'symbol', source: SRC.flat, minzoom: minStopZoom, maxzoom: TILE_ZOOM,
       filter: ['get', 'hub'],
-      layout: sym({ 'icon-image': ['get', 'pillIcon'] }),
+      // Small and faded when zoomed out (as in the Ruter app), full size near the tile zoom.
+      layout: sym({
+        'icon-image': ['get', 'pillIcon'],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.4, 14, 0.45, 15.5, 0.75],
+      }),
+      paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 14.5, 0.7, 15.4, 1] },
     });
     map.addLayer({
       id: L.stopPill, type: 'symbol', source: SRC.flat, minzoom: TILE_ZOOM,
