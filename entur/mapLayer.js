@@ -463,7 +463,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
 
   function openPopup(lngLat, html, offset) {
     closePopup();
-    popup = new mapboxgl.Popup({ className: 'rm-popup', maxWidth: '320px', offset, focusAfterOpen: false, closeOnClick: false })
+    popup = new mapboxgl.Popup({ className: 'rm-popup', maxWidth: '340px', offset, anchor: 'bottom', focusAfterOpen: false, closeOnClick: false })
       .setLngLat(lngLat).setHTML(html).addTo(map);
     popup.on('close', onPopupClosed);
     const el = popup.getElement();
@@ -474,6 +474,24 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     el.addEventListener('pointercancel', () => { if (pressTimer) clearTimeout(pressTimer); pressTimer = 0; });
     el.addEventListener('pointermove', onPressMove);
     el.addEventListener('contextmenu', onSystemLongPress);   // no long-press menu, fires the favourite
+    keepPopupInView();
+  }
+
+  // The card always sits centred above its point (anchor 'bottom', fixed width in map.css).
+  // If part of it is off-screen, slide the map just enough to show it all.
+  const POPUP_MARGIN = 10, POPUP_TOP = 56;
+  function keepPopupInView() {
+    if (!popup || popup.getElement().classList.contains('is-docked')) return;
+    if (map.isMoving()) { map.once('moveend', keepPopupInView); return; }
+    requestAnimationFrame(() => {
+      if (!popup) return;
+      const p = popup.getElement().getBoundingClientRect();
+      const m = map.getContainer().getBoundingClientRect();
+      const dx = p.left < m.left + POPUP_MARGIN ? p.left - (m.left + POPUP_MARGIN)
+        : p.right > m.right - POPUP_MARGIN ? p.right - (m.right - POPUP_MARGIN) : 0;
+      const dy = p.top < m.top + POPUP_TOP ? p.top - (m.top + POPUP_TOP) : 0;   // below the top buttons
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) map.panBy([dx, dy], { duration: 300 });
+    });
   }
 
   function closePopup() {
@@ -671,6 +689,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       ${tab === 'fav' || tabLines.length < 2 ? '' : `<div class="rm-pop__lines">${lineBadges}</div>`}
       ${deps ? `<ul class="rm-deps">${deps}</ul>` : '<div class="rm-muted">No departures in the next 2 hours.</div>'}
     </div>`);
+    keepPopupInView();
   }
 
   function vehicleHtml(p) {

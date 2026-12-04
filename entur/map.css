@@ -129,3 +129,8 @@ html, body { overscroll-behavior-y: none; }
 }
 .rm-popup.is-docked .mapboxgl-popup-tip,
 .rm-popup.is-docked .maplibregl-popup-tip { display: none; }
+
+/* Stop card: one fixed width whatever the tab (many line badges wrap instead of widening
+   the card), never wider than the screen. Keeps the card from jumping sideways. */
+.rm-popup .rm-pop:not(.rm-pop--compact) { width: min(290px, calc(100vw - 52px)); min-width: 0; }
+.rm-dep > * { min-width: 0; }
