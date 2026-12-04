@@ -114,6 +114,7 @@ function cardHtml(kind, trip, selected) {
   return `<button type="button" class="rm-jcard rm-jcard--${kind}${selected ? ' is-selected' : ''}" data-card="${kind}"
       aria-label="${kind === 'walk' ? 'Walk' : 'Cycle'} ${fmtDuration(secs)}">
     <span class="rm-jcard__icon">${icon}</span>
+    <span class="rm-jcard__name">${kind === 'walk' ? 'Walk' : 'Cycle'}</span>
     <span class="rm-jcard__dur">${fmtDuration(secs)}${ICON_ARROW}</span>
   </button>`;
 }
@@ -260,7 +261,7 @@ export function wireJourney() {
 
   function labelTime() {
     opts.querySelector('.rm-jopt__label').textContent =
-      !when.at ? `${when.arriveBy ? 'Arrival' : 'Departure'}: Now` : `${when.arriveBy ? 'Arrival' : 'Departure'}: ${fmtWhen(when.at)}`;
+      !when.at ? `${when.arriveBy ? 'Arrival' : 'Departure'}: Now` : `${when.arriveBy ? 'Arr.' : 'Dep.'} ${fmtWhen(when.at)}`;   // short: must fit beside Filter
   }
   function setSeg(v) { for (const b of timePanel.querySelectorAll('.rm-seg button')) b.classList.toggle('is-on', b.dataset.v === v); }
 
@@ -364,7 +365,7 @@ export function wireJourney() {
 
   function render() {
     trips.sort((a, b) => a.start - b.start || a.end - b.end);   // arrive-by answers come latest first
-    const cards = [walk && cardHtml('walk', walk, sel === 'walk'), bike && cardHtml('bike', bike, sel === 'bike')].filter(Boolean);
+    const cards = [walk && cardHtml('walk', walk, sel === 'walk')].filter(Boolean);   // no bike card (not wanted)
     const list = trips.length
       ? `<ul class="rm-jr__list">${trips.map((t, i) => rowHtml(t, i, i === sel)).join('')}</ul>` +
         (cursor ? `<button type="button" class="rm-jr__more">${moreLabel()}</button>` : '')
@@ -403,17 +404,14 @@ export function wireJourney() {
     const o = { ...searchOpts(), signal };
     const quiet = p => p.catch(e => { if (e.name === 'AbortError') throw e; console.warn('[rmap] trips:', e.message || e); return null; });
     try {
-      const [main, w, b] = await Promise.all([
+      const [main, w] = await Promise.all([
         findTrips(from, to, o),
         quiet(findTrips(from, to, { ...o, modes: undefined, direct: 'foot' })),
-        quiet(findTrips(from, to, { ...o, modes: undefined, direct: 'bicycle' })),
       ]);
       if (key !== k) return;
       trips = main.trips.filter(x => !walkOnly(x));   // walking all the way has its own card
       cursor = main.nextCursor; at = Date.now();
       walk = w && w.trips[0] && w.trips[0].duration <= SHOW_WALK_MAX ? w.trips[0] : null;
-      bike = b && b.trips[0] ? b.trips[0] : null;
-      if (bike) bike.bikeSecs = bike.legs.reduce((s, l) => s + (l.distance || 0), 0) / BIKE_SPEED;
       if (!trips.length && !walk && main.error) { show(`<div class="rm-jr__msg">${esc(main.error)}</div>`); return; }
       render();
     } catch (e) {
