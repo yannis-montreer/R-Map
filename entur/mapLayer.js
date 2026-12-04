@@ -515,7 +515,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     popup.setHTML(`<div class="rm-pop">
       <div class="rm-pop__title">${esc(d.name)}</div>
       <div class="rm-pop__modes">${tabs.map(tabBtn).join('')}</div>
-      <div class="rm-pop__lines">${lineBadges}</div>
+      ${tab === 'fav' ? '' : `<div class="rm-pop__lines">${lineBadges}</div>`}
       ${deps ? `<ul class="rm-deps">${deps}</ul>` : '<div class="rm-muted">No departures in the next 2 hours.</div>'}
     </div>`);
   }
