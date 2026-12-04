@@ -134,3 +134,8 @@ html, body { overscroll-behavior-y: none; }
    the card), never wider than the screen. Keeps the card from jumping sideways. */
 .rm-popup .rm-pop:not(.rm-pop--compact) { width: min(290px, calc(100vw - 52px)); min-width: 0; }
 .rm-dep > * { min-width: 0; }
+
+/* Departure rows can be swiped sideways (next / previous departure of that line);
+   vertical scrolling of the list stays with the browser. */
+.rm-deps { overflow-x: hidden; }
+.rm-dep { touch-action: pan-y; will-change: transform; }

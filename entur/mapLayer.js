@@ -474,6 +474,10 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     el.addEventListener('pointercancel', () => { if (pressTimer) clearTimeout(pressTimer); pressTimer = 0; });
     el.addEventListener('pointermove', onPressMove);
     el.addEventListener('contextmenu', onSystemLongPress);   // no long-press menu, fires the favourite
+    el.addEventListener('pointerdown', onSwipeStart);
+    el.addEventListener('pointermove', onSwipeMove);
+    el.addEventListener('pointerup', onSwipeEnd);
+    el.addEventListener('pointercancel', onSwipeEnd);
     keepPopupInView();
   }
 
@@ -607,7 +611,8 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     openPopup(coordinates, `<div class="rm-pop"><div class="rm-pop__title">${esc(props.name)}</div><div class="rm-muted">Loading departures…</div></div>`, [0, -62]);
 
     const sel = selection;
-    fetchStopDetails(props.id, { departures: 30 }).then(d => {
+    // 200 = all of the next 2 h; up to 4 per line + destination (for swiping rows)
+    fetchStopDetails(props.id, { departures: 200 }).then(d => {
       if (selection !== sel || !popup) return;
       sel.details = d || { id: props.id, name: props.name, lines: [], departures: [] };
       renderStop();
@@ -617,6 +622,15 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       console.warn('[rmap] stop details:', e.message || e);
     });
   }
+
+  // A departure row's parts (also used to swap a row in place when it is swiped).
+  const depKey = x => x.platform || x.quayId || '';
+  const depClass = x => `rm-dep${x.cancelled ? ' is-cancelled' : ''}`;
+  const depAttrs = x => `data-sj="${esc(x.serviceJourneyId)}" data-lid="${esc(`${x.lineId}@${depKey(x)}`)}"`;
+  const depInner = x => `
+        ${badge(x.mode, x.publicCode)}
+        <span class="rm-dep__dest">${esc(x.destination)}</span>
+        <span class="rm-dep__time">${x.realtime ? '<i class="rm-live"></i>' : ''}${fmtDeparture(x.expected)}</span>`;
 
   /** (Re)draws the stop popup for the current selection and its tab. */
   function renderStop() {
@@ -659,25 +673,30 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       const key = pkey(x);
       if (!groups.has(key)) groups.set(key, new Map());
       const g = groups.get(key), k = x.lineId + '|' + x.destination;
-      if (!g.has(k)) g.set(k, x);
+      if (!g.has(k)) g.set(k, []);
+      g.get(k).push(x);   // the row shows one; swiping it shows the next ones
     }
     const coded = p => !!p && !p.includes(':');   // "1", "B" vs a quay id "NSR:Quay:8201"
     const order = [...groups.keys()].sort((a, b) =>
       (a === '') - (b === '') || coded(b) - coded(a) || a.localeCompare(b, 'nb', { numeric: true }));
     const track = (p, mode) => ['metro', 'rail'].includes(normalizeMode(mode)) ? `Track ${p}` : `Platform ${p}`;
-    const row = x => `
-      <li class="rm-dep${x.cancelled ? ' is-cancelled' : ''}" data-sj="${esc(x.serviceJourneyId)}" data-lid="${esc(`${x.lineId}@${pkey(x)}`)}" title="Show route">
-        ${badge(x.mode, x.publicCode)}
-        <span class="rm-dep__dest">${esc(x.destination)}</span>
-        <span class="rm-dep__time">${x.realtime ? '<i class="rm-live"></i>' : ''}${fmtDeparture(x.expected)}</span>
-      </li>`;
+    // One row per line + destination; selection.rowIdx says which of its departures it
+    // shows (0 = the next one; swipe left/right moves it, see onSwipe*).
+    selection.rows = new Map();
+    selection.rowIdx = selection.rowIdx || {};
+    const row = (list, rk) => {
+      selection.rows.set(rk, list);
+      const i = Math.min(selection.rowIdx[rk] || 0, list.length - 1);
+      return `<li class="${depClass(list[i])}" data-rk="${esc(rk)}" ${depAttrs(list[i])} title="Show route">${depInner(list[i])}</li>`;
+    };
     const deps = order.map(p => {
-      const rows = [...groups.get(p).values()];
+      const rows = [...groups.get(p).values()].map(list => list[0]);
+      const lists = [...groups.get(p).entries()];
       const dests = [...new Set(rows.map(r => r.destination).filter(Boolean))].slice(0, 2).join(' / ');
       const head = coded(p) ? track(p, rows[0].mode)
         : p ? `${track('', rows[0].mode).trim()} → ${dests}`   // no code: name it by direction
         : (order.length > 1 ? 'Other' : '');
-      return `${head ? `<li class="rm-track">${esc(head)}</li>` : ''}${rows.map(row).join('')}`;
+      return `${head ? `<li class="rm-track">${esc(head)}</li>` : ''}${lists.map(([k, list]) => row(list, `${p}|${k}`)).join('')}`;
     }).join('');
     const tabLines = lines.filter(l => inTab(l.id, l.mode));
     const lineBadges = tabLines.map(l =>
@@ -711,8 +730,9 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
 
   function onPopupClick(e) {
     if (pressFired) { pressFired = false; e.preventDefault(); return; }   // end of a long press
+    if (swipeFired) { swipeFired = false; e.preventDefault(); return; }   // end of a swipe
     const tabEl = e.target.closest('[data-tab]');
-    if (tabEl && selection && selection.kind === 'stop') { selection.tab = tabEl.dataset.tab; renderStop(); return; }
+    if (tabEl && selection && selection.kind === 'stop') { selection.tab = tabEl.dataset.tab; selection.rowIdx = {}; renderStop(); return; }
     if (e.target.closest('[data-expand]') && selection) { selection.compact = null; renderStop(); return; }
     const lineEl = e.target.closest('[data-line]');
     if (selection) selection.pendingDest = '';
@@ -721,6 +741,71 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     if (lineEl) { showRoute(() => fetchLineRoute(lineEl.dataset.line)); return; }
     const depEl = e.target.closest('[data-sj]');
     if (depEl && depEl.dataset.sj) showRoute(() => fetchServiceJourneyRoute(depEl.dataset.sj));
+  }
+
+  // Swipe a departure row left: the same line's next departure slides in; right: back.
+  let swipe = null, swipeFired = false;
+  const SWIPE_MIN = 50;   // px to commit a swipe
+
+  function onSwipeStart(e) {
+    swipeFired = false;
+    const li = e.target.closest('.rm-dep[data-rk]');
+    swipe = li && selection && selection.rows ? { li, x0: e.clientX, y0: e.clientY, active: false } : null;
+  }
+
+  function swipeTarget(rk, dir) {   // dir 1 = later departure, -1 = earlier; null if none
+    const list = selection && selection.rows && selection.rows.get(rk);
+    if (!list) return null;
+    const i = (selection.rowIdx[rk] || 0) + dir;
+    return i >= 0 && i < list.length ? i : null;
+  }
+
+  function onSwipeMove(e) {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x0, dy = e.clientY - swipe.y0;
+    if (!swipe.active) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { swipe = null; return; }   // scrolling
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+      swipe.active = true;
+      cancelPress();
+      swipe.li.style.transition = 'none';
+      try { swipe.li.setPointerCapture(e.pointerId); } catch (_) { /* not supported */ }
+    }
+    // follows the finger; resists when there is nothing more that way
+    const free = swipeTarget(swipe.li.dataset.rk, dx < 0 ? 1 : -1) != null;
+    swipe.li.style.transform = `translateX(${free ? dx : dx * 0.25}px)`;
+  }
+
+  function onSwipeEnd(e) {
+    const s = swipe;
+    swipe = null;
+    if (!s || !s.active) return;
+    swipeFired = true;
+    const li = s.li, rk = li.dataset.rk, dx = e.clientX - s.x0, dir = dx < 0 ? 1 : -1;
+    const i = e.type === 'pointerup' && Math.abs(dx) >= SWIPE_MIN ? swipeTarget(rk, dir) : null;
+    if (i == null) {   // not far enough or nothing there: spring back
+      li.style.transition = 'transform .2s ease-out';
+      li.style.transform = '';
+      return;
+    }
+    const w = li.offsetWidth;
+    li.style.transition = 'transform .15s ease-in, opacity .15s ease-in';
+    li.style.transform = `translateX(${-dir * w}px)`;
+    li.style.opacity = '0';
+    setTimeout(() => {
+      if (!li.isConnected || !selection || !selection.rows) return;
+      selection.rowIdx[rk] = i;
+      const x = selection.rows.get(rk)[i];
+      li.className = depClass(x);
+      li.dataset.sj = x.serviceJourneyId || '';
+      li.innerHTML = depInner(x);
+      li.style.transition = 'none';
+      li.style.transform = `translateX(${dir * w}px)`;
+      void li.offsetWidth;   // apply the start position before animating in
+      li.style.transition = 'transform .2s ease-out, opacity .2s ease-out';
+      li.style.transform = '';
+      li.style.opacity = '';
+    }, 150);
   }
 
   // Long press on a line badge or a departure: add/remove that line as a favourite here.

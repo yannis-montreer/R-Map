@@ -59,7 +59,8 @@ query StopDetails($id: String!, $departures: Int!) {
         presentation { colour textColour }
       }
     }
-    estimatedCalls(numberOfDepartures: $departures, timeRange: 7200, arrivalDeparture: departures) {
+    estimatedCalls(numberOfDepartures: $departures, timeRange: 7200, arrivalDeparture: departures,
+                   numberOfDeparturesPerLineAndDestinationDisplay: 4) {
       realtime
       cancellation
       aimedDepartureTime
