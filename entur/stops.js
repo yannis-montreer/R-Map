@@ -278,6 +278,7 @@ export async function fetchStopDetails(stopPlaceId, { departures = 10, signal } 
       colour: line.presentation && line.presentation.colour ? '#' + line.presentation.colour : null,
       destination: c.destinationDisplay ? c.destinationDisplay.frontText : '',
       platform: c.quay ? c.quay.publicCode : null,
+      quayId: c.quay ? c.quay.id : null,
       aimed: c.aimedDepartureTime,
       expected: c.expectedDepartureTime,
       delaySeconds: Math.round((Date.parse(c.expectedDepartureTime) - Date.parse(c.aimedDepartureTime)) / 1000),

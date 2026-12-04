@@ -474,7 +474,10 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     const lines = d.lines.filter(shown).length ? d.lines.filter(shown) : d.lines;
     const modes = sortModes(lines.map(l => l.mode));
     const favs = favLines(selection.id).filter(e => lines.some(l => l.id === favLineId(e)));
-    const isFavDep = x => favs.includes(x.lineId) || favs.includes(`${x.lineId}@${x.platform || ''}`);
+    // A departure's platform key: its public code ("1", "B"), else its quay (many bus and
+    // tram quays in Oslo have no code), so each direction is its own group and favourite.
+    const pkey = x => x.platform || x.quayId || '';
+    const isFavDep = x => favs.includes(x.lineId) || favs.includes(`${x.lineId}@${pkey(x)}`);
     // Tabs: the star (only with favourite lines here), then one per mode.
     const tabs = [...(favs.length ? ['fav'] : []), ...modes];
     if (!tabs.includes(selection.tab)) selection.tab = tabs[0];
@@ -490,23 +493,27 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     const sorted = d.departures.filter(x => tab === 'fav' ? isFavDep(x) : inTab(x.lineId, x.mode))
       .sort((a, b) => new Date(a.expected) - new Date(b.expected));
     for (const x of sorted) {
-      const key = x.platform || '';
+      const key = pkey(x);
       if (!groups.has(key)) groups.set(key, new Map());
       const g = groups.get(key), k = x.lineId + '|' + x.destination;
       if (!g.has(k)) g.set(k, x);
     }
+    const coded = p => !!p && !p.includes(':');   // "1", "B" vs a quay id "NSR:Quay:8201"
     const order = [...groups.keys()].sort((a, b) =>
-      (a === '') - (b === '') || a.localeCompare(b, 'nb', { numeric: true }));
+      (a === '') - (b === '') || coded(b) - coded(a) || a.localeCompare(b, 'nb', { numeric: true }));
     const track = (p, mode) => ['metro', 'rail'].includes(normalizeMode(mode)) ? `Track ${p}` : `Platform ${p}`;
     const row = x => `
-      <li class="rm-dep${x.cancelled ? ' is-cancelled' : ''}" data-sj="${esc(x.serviceJourneyId)}" data-lid="${esc(`${x.lineId}@${x.platform || ''}`)}" title="Show route">
+      <li class="rm-dep${x.cancelled ? ' is-cancelled' : ''}" data-sj="${esc(x.serviceJourneyId)}" data-lid="${esc(`${x.lineId}@${pkey(x)}`)}" title="Show route">
         ${badge(x.mode, x.publicCode)}
         <span class="rm-dep__dest">${esc(x.destination)}</span>
         <span class="rm-dep__time">${x.realtime ? '<i class="rm-live"></i>' : ''}${fmtDeparture(x.expected)}</span>
       </li>`;
     const deps = order.map(p => {
       const rows = [...groups.get(p).values()];
-      const head = p ? track(p, rows[0].mode) : (order.length > 1 ? 'Other' : '');
+      const dests = [...new Set(rows.map(r => r.destination).filter(Boolean))].slice(0, 2).join(' / ');
+      const head = coded(p) ? track(p, rows[0].mode)
+        : p ? `${track('', rows[0].mode).trim()} → ${dests}`   // no code: name it by direction
+        : (order.length > 1 ? 'Other' : '');
       return `${head ? `<li class="rm-track">${esc(head)}</li>` : ''}${rows.map(row).join('')}`;
     }).join('');
     const lineBadges = lines.filter(l => inTab(l.id, l.mode)).map(l =>
