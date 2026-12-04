@@ -3,7 +3,8 @@
 // const CACHE_VERSION = 'rmap-v1';
 // const CACHE_VERSION = 'rmap-v2'; // added (app.js now takes the sheet texts from entur/sheet.js)
 // const CACHE_VERSION = 'rmap-v3'; // added (app.js wires the place suggestions)
-const CACHE_VERSION = 'rmap-v4'; // added (My location, clear cross: bundled into app.bundle.js)
+// const CACHE_VERSION = 'rmap-v4'; // added (My location, clear cross: bundled into app.bundle.js)
+const CACHE_VERSION = 'rmap-v5'; // added (sheet fields: moving from To to From)
 
 const APP_SHELL = [
   './',

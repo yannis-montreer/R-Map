@@ -167,7 +167,14 @@ export function wireSheetSearch() {
     });
 
     input.addEventListener('focus', () => {
-      if (active && active !== input) close();
+      if (active && active !== input) {
+        // another field: hide its list, keep the back-gesture entry for this one
+        // (close() would go back in history, and that back would close this field too)
+        clearTimeout(timer);
+        if (ctrl) ctrl.abort();
+        list.hidden = true; list.innerHTML = ''; results = [];
+        if (from && from !== input && !from.value.trim()) setHere();
+      }
       active = input;
       raiseSheet();
       if (input.dataset.kind === 'here') { input.value = ''; clearPlace(input); input.classList.remove('is-here'); syncClear(input); }
