@@ -130,10 +130,18 @@ function tripGeoJson(trip) {
       geometry: { type: 'LineString', coordinates: l.coords },
     });
     if (l.mode !== 'foot' && l.mode !== 'bicycle') {
-      for (const [pt, end] of [[l.fromPt, false], [l.toPt, true]]) {
+      // stops passed on the way (small), then where you get on and off (bigger)
+      for (const pt of l.stops || []) {
         features.push({
           type: 'Feature',
-          properties: { point: true, colour: modeColour(l.mode), end },
+          properties: { point: true, colour: modeColour(l.mode), kind: 'stop' },
+          geometry: { type: 'Point', coordinates: pt },
+        });
+      }
+      for (const pt of [l.fromPt, l.toPt]) {
+        features.push({
+          type: 'Feature',
+          properties: { point: true, colour: modeColour(l.mode), kind: 'board' },
           geometry: { type: 'Point', coordinates: pt },
         });
       }
@@ -143,7 +151,7 @@ function tripGeoJson(trip) {
     for (const pt of ends) {
       features.push({
         type: 'Feature',
-        properties: { point: true, colour: '#ffffff', terminal: true },
+        properties: { point: true, colour: '#ffffff', kind: 'terminal' },
         geometry: { type: 'Point', coordinates: pt },
       });
     }
@@ -181,11 +189,13 @@ function ensureLayers(map) {
   map.addLayer({
     id: 'rm-journey-pts', type: 'circle', source: SRC,
     filter: ['==', ['geometry-type'], 'Point'],
+    // (an absent property in a 'case' test made Mapbox fall back to plain black dots)
     paint: {
-      'circle-radius': ['case', ['get', 'terminal'], 7, 5],
-      'circle-color': ['case', ['get', 'terminal'], ['get', 'colour'], '#ffffff'],
-      'circle-stroke-color': ['case', ['get', 'terminal'], '#1b1a21', ['get', 'colour']],
-      'circle-stroke-width': ['case', ['get', 'terminal'], 3, 2.5],
+      'circle-radius': ['match', ['get', 'kind'], 'terminal', 7, 'board', 5,
+        ['interpolate', ['linear'], ['zoom'], 11, 2.5, 15, 4]],
+      'circle-color': '#ffffff',
+      'circle-stroke-color': ['match', ['get', 'kind'], 'terminal', '#1b1a21', ['get', 'colour']],
+      'circle-stroke-width': ['match', ['get', 'kind'], 'terminal', 3, 'board', 2.5, 2],
       ...(IS_MAPLIBRE ? {} : { 'circle-emissive-strength': 1 }),
     },
   });
@@ -353,6 +363,7 @@ export function wireJourney() {
     if (ctrl) ctrl.abort();
     if (sel != null) drawTrip(map(), null);
     sel = null;
+    opts.hidden = false;
     box.hidden = true;
   }
   function clear() {
@@ -447,6 +458,10 @@ export function wireJourney() {
     if (!card && !li) return;
     const id = card ? card.dataset.card : +li.dataset.i;
     sel = sel === id ? null : id;   // tap again: off the map
+    // a trip on the map: fold away Departure / Filter (and their panels) to give the list room
+    opts.hidden = sel != null;
+    if (sel != null) { timePanel.hidden = true; filterPanel.hidden = true; }
+    fitSoon();
     for (const el of box.querySelectorAll('.rm-jr__item')) el.classList.toggle('is-selected', +el.dataset.i === sel);
     for (const el of box.querySelectorAll('.rm-jcard')) el.classList.toggle('is-selected', el.dataset.card === sel);
     drawTrip(map(), selTrip());

@@ -28,6 +28,7 @@ query Trip($from: Location!, $to: Location!, $dateTime: DateTime, $arriveBy: Boo
         fromEstimatedCall { destinationDisplay { frontText } }
         serviceJourney { id }
         pointsOnLink { points }
+        intermediateQuays { latitude longitude }
         situations { summary { value } }
       }
     }
@@ -60,7 +61,7 @@ export const BIKE_SPEED = 5;
  * → { trips: [{ start, end, aimedStart, duration, walkDistance, legs: [...] }], nextCursor, error }
  * Leg: { mode ('foot' or a map mode), code, lineName, lineId, from, to, fromQuay, destination,
  *        start, end, aimedStart, realtime, duration, distance, coords [[lon, lat]...],
- *        serviceJourneyId, notices [] }
+ *        serviceJourneyId, stops [[lon, lat]...] (passed on the way), notices [] }
  */
 export async function findTrips(from, to, { dateTime, arriveBy = false, n = 6, cursor, modes, direct, signal } = {}) {
   let m;
@@ -101,6 +102,7 @@ export async function findTrips(from, to, { dateTime, arriveBy = false, n = 6, c
         realtime: !!l.realtime, duration: l.duration, distance: l.distance,
         coords: pts ? decodePolyline(pts) : [[l.fromPlace.longitude, l.fromPlace.latitude], [l.toPlace.longitude, l.toPlace.latitude]],
         serviceJourneyId: l.serviceJourney ? l.serviceJourney.id : null,
+        stops: (l.intermediateQuays || []).map(q => [q.longitude, q.latitude]),   // stops passed on the way
         notices: (l.situations || []).map(s => (s.summary && s.summary[0] && s.summary[0].value) || '').filter(Boolean),
       };
     }),

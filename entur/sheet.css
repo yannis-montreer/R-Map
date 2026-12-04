@@ -87,6 +87,7 @@
 .sheet .rm-jopts { padding: 6px 16px 14px 17px; position: relative; min-width: 0; }
 .sheet .finder { grid-template-columns: minmax(0, 1fr); }   /* a long "Departure: …" must not widen the card */
 .sheet .rm-jopt--filter { flex: none; }
+.sheet .rm-jopts[hidden] { display: none; }
 .sheet .rm-jopts__row { display: flex; gap: 10px; }
 .sheet .rm-jopt {
   height: 42px; border: 0; border-radius: 21px; padding: 0 16px;
