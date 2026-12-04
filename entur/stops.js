@@ -99,6 +99,9 @@ function uniqueLines(quays) {
 }
 
 const isRuterLine = l => l.authority && l.authority.id === RUTER_AUTHORITY_ID;
+// Trains in the Ruter area are run by other operators (Vy, Flytoget…), but Ruter tickets
+// are valid on most of them and the Ruter app shows them, so they are kept too.
+const isShownLine = l => isRuterLine(l) || l.transportMode === 'rail';
 
 /** Natural sort for line codes: 2, 5, 11, 31E, N12 … */
 const byPublicCode = (a, b) =>
@@ -112,7 +115,7 @@ function primaryMode(modes) {
 }
 
 function stopToFeature(sp) {
-  const lines = uniqueLines(sp.quays).filter(isRuterLine).sort(byPublicCode);
+  const lines = uniqueLines(sp.quays).filter(isShownLine).sort(byPublicCode);
   if (!lines.length || sp.latitude == null || sp.longitude == null) return null;
   const modes = [...new Set(lines.map(l => l.transportMode).filter(Boolean))];
   return {

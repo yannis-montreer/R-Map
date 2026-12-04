@@ -2,11 +2,11 @@
 //
 //   const detach = attachTransitLayers(map);   // … later: detach();
 //
-// Stops (Ruter only, from zoom 12):
-//   zoom 12–14  clusters, then one dot per stop in its main mode colour
-//   zoom 14–16  one dot per mode, side by side (tram + bus → blue + red); hubs with
-//               metro or train show the dark pill with mode glyphs
-//   zoom 16+    every stop is a pill with its name underneath
+// Stops (Ruter lines + trains, from zoom 12):
+//   zoom 12–15.5  one dot per mode, side by side (tram + bus → blue + red); metro
+//                 stations show the dark pill with mode glyphs
+//   zoom 15.5+    a coloured tile per mode with the name underneath (metro stations
+//                 keep the dark pill, now with the name)
 // Vehicles: a disc in the mode colour with a pointer for the direction of travel,
 //   line number on top, gliding between updates.
 // Selecting a stop opens a popup (lines + next departures). A line or departure in it,
@@ -53,6 +53,7 @@ const CLICKABLE = [L.vehicles, L.vehicleCode, L.pin, L.routeStops, L.stopPill, L
 
 const DOT_SPACING = 15;      // px between side-by-side mode dots
 const MAX_DOTS = 4;
+const TILE_ZOOM = 15.5;      // from here stops are named tiles instead of dots
 
 // icon-offset per "<count>-<index>" slot, so dots of one stop sit side by side.
 const SLOT_OFFSETS = (() => {
@@ -137,7 +138,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   function addAll() {
     if (disposed || map.getSource(SRC.stops)) return;
 
-    map.addSource(SRC.stops, { type: 'geojson', data: EMPTY(), cluster: true, clusterMaxZoom: 13, clusterRadius: 36 });
+    map.addSource(SRC.stops, { type: 'geojson', data: EMPTY(), cluster: false });
     map.addSource(SRC.flat, { type: 'geojson', data: EMPTY() });
     map.addSource(SRC.modes, { type: 'geojson', data: EMPTY() });
     map.addSource(SRC.vehicles, { type: 'geojson', data: EMPTY() });
@@ -184,22 +185,22 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       layout: sym({ 'icon-image': ['concat', 'rm-count|', ['get', 'point_count_abbreviated']] }),
     });
     map.addLayer({
-      id: L.stopDot, type: 'symbol', source: SRC.stops, maxzoom: 14,
+      id: L.stopDot, type: 'symbol', source: SRC.stops, maxzoom: minStopZoom,
       filter: ['!', ['has', 'point_count']],
       layout: sym({ 'icon-image': ['concat', 'rm-dot|', ['get', 'dotMode']] }),
     });
     map.addLayer({
-      id: L.stopModes, type: 'symbol', source: SRC.modes, minzoom: 14, maxzoom: 16,
+      id: L.stopModes, type: 'symbol', source: SRC.modes, minzoom: minStopZoom, maxzoom: TILE_ZOOM,
       filter: ['!', ['get', 'hub']],
       layout: sym({ 'icon-image': ['concat', 'rm-dot|', ['get', 'mode']], 'icon-offset': SLOT_OFFSETS }),
     });
     map.addLayer({
-      id: L.stopHub, type: 'symbol', source: SRC.flat, minzoom: 14, maxzoom: 16,
+      id: L.stopHub, type: 'symbol', source: SRC.flat, minzoom: minStopZoom, maxzoom: TILE_ZOOM,
       filter: ['get', 'hub'],
       layout: sym({ 'icon-image': ['get', 'pillIcon'] }),
     });
     map.addLayer({
-      id: L.stopPill, type: 'symbol', source: SRC.flat, minzoom: 16,
+      id: L.stopPill, type: 'symbol', source: SRC.flat, minzoom: TILE_ZOOM,
       layout: sym({
         'icon-image': ['get', 'pillNamedIcon'],
         'icon-anchor': 'top',
@@ -252,12 +253,13 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     for (const f of stopsFC.features) {
       const p = f.properties;
       const ms = sortModes(String(p.modes || p.mode).split(',')).slice(0, MAX_DOTS);
-      const hub = ms.includes('metro') || ms.includes('rail');
+      const hub = ms.includes('metro');
       const props = {
         id: p.id, name: p.name, lines: p.lines, modes: ms.join(','), hub,
         dotMode: ms[0] || 'other',
         pillIcon: `rm-pill|${ms.join(',')}|0|`,
-        pillNamedIcon: `rm-pill|${ms.join(',')}|0|${encodeURIComponent(p.name)}`,
+        pillNamedIcon: hub ? `rm-pill|${ms.join(',')}|0|${encodeURIComponent(p.name)}`
+                     : `rm-tiles|${ms.join(',')}|${encodeURIComponent(p.name)}`,
       };
       flat.push({ type: 'Feature', id: f.id, geometry: f.geometry, properties: props });
       ms.forEach((m, i) => modes.push({

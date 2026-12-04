@@ -9,6 +9,7 @@
 //   rm-dot|<mode>                     small stop dot (white centre)
 //   rm-dotL|<mode>                    larger dot, route terminus
 //   rm-pill|<modes,>|<sel 0/1>|<name> dark pill with a glyph per mode (+ name below)
+//   rm-tiles|<modes,>|<name>          a coloured tile per mode, side by side, name below
 //   rm-veh|<mode>                     vehicle disc with a direction pointer (rotated by bearing)
 //   rm-vehcode|<publicCode>           line number drawn on top of the vehicle disc (not rotated)
 //   rm-pin|<mode>                     big pin over the selected stop
@@ -188,6 +189,23 @@ function pill(modes, selected, name) {
   return toImage(k);
 }
 
+const TILE = 28, TILE_GAP = 4;
+
+/** Close-up stop: one coloured tile per mode, the name underneath. Same height as the pill,
+ *  so both share the layer's anchor offset. */
+function tiles(modes, name) {
+  const rowW = modes.length * TILE + (modes.length - 1) * TILE_GAP;
+  const nameW = name ? measure(name, 13) + 8 : 0;
+  const w = Math.max(rowW, nameW) + 4;
+  const h = PILL_H + 4 + (name ? 20 : 0);
+  const k = canvas(w, h);
+  const { ctx } = k;
+  const x0 = (w - rowW) / 2, y0 = 2 + (PILL_H - TILE) / 2;
+  modes.forEach((m, i) => drawGlyph(ctx, m, x0 + i * (TILE + TILE_GAP), y0, TILE));
+  if (name) haloText(ctx, name, w / 2, 2 + PILL_H + 12, 13);
+  return toImage(k);
+}
+
 function vehicle(mode) {
   const S = 34, c = S / 2, r = 11;
   const k = canvas(S, S);
@@ -242,6 +260,7 @@ export function makeIcon(id) {
     case 'rm-dot':     return dot(a, 12);
     case 'rm-dotL':    return dot(a, 18);
     case 'rm-pill':    return pill(a.split(',').filter(Boolean), b === '1', decodeURIComponent(c));
+    case 'rm-tiles':   return tiles(a.split(',').filter(Boolean), decodeURIComponent(b));
     case 'rm-veh':     return vehicle(a);
     case 'rm-vehcode': return vehicleCode(decodeURIComponent(a));
     case 'rm-pin':     return pin(a);
