@@ -27,6 +27,21 @@ import {
 // Favourite lines per stop, kept on this device: { [stopId]: [entry, …] }, where an entry
 // is a whole line ("RUT:Line:2", from its badge) or one direction of it, i.e. the line on
 // one track ("RUT:Line:2@1", from a departure row).
+// Small pill at the bottom of the screen that fades out after a few seconds (a "toast").
+let toastEl = null, toastTimer = 0;
+function toast(text, ms = 2500) {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.className = 'rm-toast';
+    toastEl.setAttribute('role', 'status');
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = text;
+  toastEl.classList.add('is-on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('is-on'), ms);
+}
+
 const FAV_KEY = 'rmap.favouriteLines.v2';
 const LONG_PRESS_MS = 1000;
 const loadFavs = () => { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || {}; } catch { return {}; } };
@@ -569,7 +584,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       pressFired = true;
       const added = toggleFavLine(stopId, lineId);
       if (navigator.vibrate) navigator.vibrate(30);
-      alert(added ? 'Added to favorites' : 'Removed from favorites');
+      toast(added ? 'Added to favorites' : 'Removed from favorites');
       renderStop();
     }, LONG_PRESS_MS);
   }
