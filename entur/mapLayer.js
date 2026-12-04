@@ -43,7 +43,11 @@ function toast(text, ms = 2500) {
 }
 
 const FAV_KEY = 'rmap.favouriteLines.v2';
-const LONG_PRESS_MS = 1000;
+// Long press: on Android it fires with the system's own long-press (the "contextmenu"
+// event, the moment the phone buzzes; its delay follows Settings > Accessibility >
+// Touch & hold delay). iPhone sends no such event, so a timer stands in there.
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+const LONG_PRESS_MS = IS_ANDROID ? 1000 : 500;   // Android: only a backup for the event
 const loadFavs = () => { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || {}; } catch { return {}; } };
 const favLines = stopId => loadFavs()[stopId] || [];
 const favLineId = entry => entry.split('@')[0];
@@ -400,9 +404,11 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     const el = popup.getElement();
     el.addEventListener('click', onPopupClick);
     el.addEventListener('pointerdown', onPressStart);
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, cancelPress);
+    for (const ev of ['pointerup', 'pointerleave']) el.addEventListener(ev, cancelPress);
+    // pointercancel can come just before Android's long-press event: stop the timer only.
+    el.addEventListener('pointercancel', () => { if (pressTimer) clearTimeout(pressTimer); pressTimer = 0; });
     el.addEventListener('pointermove', onPressMove);
-    el.addEventListener('contextmenu', e => e.preventDefault());   // no long-press menu
+    el.addEventListener('contextmenu', onSystemLongPress);   // no long-press menu, fires the favourite
   }
 
   function closePopup() {
@@ -569,8 +575,8 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     if (depEl && depEl.dataset.sj) showRoute(() => fetchServiceJourneyRoute(depEl.dataset.sj));
   }
 
-  // Long press (1 s) on a line badge or a departure: add/remove that line as a favourite here.
-  let pressTimer = 0, pressStart = null, pressFired = false;
+  // Long press on a line badge or a departure: add/remove that line as a favourite here.
+  let pressTimer = 0, pressStart = null, pressFired = false, pressArmed = null;
 
   function onPressStart(e) {
     cancelPress();
@@ -578,15 +584,24 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     const el = e.target.closest('[data-lid]');
     if (!el || !selection || selection.kind !== 'stop') return;
     pressStart = { x: e.clientX, y: e.clientY };
-    const stopId = selection.id, lineId = el.dataset.lid;
-    pressTimer = setTimeout(() => {
-      pressTimer = 0;
-      pressFired = true;
-      const added = toggleFavLine(stopId, lineId);
-      if (navigator.vibrate) navigator.vibrate(30);
-      toast(added ? 'Added to favorites' : 'Removed from favorites');
-      renderStop();
-    }, LONG_PRESS_MS);
+    pressArmed = { stopId: selection.id, lineId: el.dataset.lid };
+    pressTimer = setTimeout(() => firePress(true), LONG_PRESS_MS);
+  }
+
+  function onSystemLongPress(e) {   // Android: the system long-press (it buzzes by itself)
+    e.preventDefault();
+    if (pressArmed) firePress(false);
+  }
+
+  function firePress(buzz) {
+    const p = pressArmed;
+    cancelPress();
+    if (!p || pressFired) return;
+    pressFired = true;
+    const added = toggleFavLine(p.stopId, p.lineId);
+    if (buzz && navigator.vibrate) navigator.vibrate(30);
+    toast(added ? 'Added to favorites' : 'Removed from favorites');
+    renderStop();
   }
 
   function onPressMove(e) {   // a scroll or drag is not a long press
@@ -596,6 +611,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   function cancelPress() {
     if (pressTimer) clearTimeout(pressTimer);
     pressTimer = 0;
+    pressArmed = null;
   }
 
   // ── input ───────────────────────────────────────────────────────────────
