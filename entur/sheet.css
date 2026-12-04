@@ -43,6 +43,8 @@
 .sheet .rm-sug {
   list-style: none; margin: 0 6px 8px; padding: 4px 0;
   background: #2d2c36; border-radius: 16px;
+  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;   /* scrolls by itself */
+  -webkit-overflow-scrolling: touch;
 }
 .sheet .rm-sug li::before { content: none; display: none; }   /* styles.css bullets */
 .sheet .rm-sug__item, .sheet .rm-sug__empty {

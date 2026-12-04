@@ -5,7 +5,8 @@
 // const CACHE_VERSION = 'rmap-v3'; // added (app.js wires the place suggestions)
 // const CACHE_VERSION = 'rmap-v4'; // added (My location, clear cross: bundled into app.bundle.js)
 // const CACHE_VERSION = 'rmap-v5'; // added (sheet fields: moving from To to From)
-const CACHE_VERSION = 'rmap-v6'; // added (swap button, red text for unpicked places)
+// const CACHE_VERSION = 'rmap-v6'; // added (swap button, red text for unpicked places)
+const CACHE_VERSION = 'rmap-v7'; // added (suggestions list scrolls)
 
 const APP_SHELL = [
   './',

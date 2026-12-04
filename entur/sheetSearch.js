@@ -59,6 +59,23 @@ export function wireSheetSearch() {
   list.hidden = true;
   finder.after(list);   // below the card, above Favourites
 
+  // The list scrolls by itself: app.js reads any vertical finger move on the sheet as a
+  // sheet drag (and the sheet's content does not scroll), so touches on the list stay here,
+  // and the list ends just above the keyboard / the bottom of the screen.
+  list.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+  list.addEventListener('touchmove', e => e.stopPropagation(), { passive: true });
+  function fitList() {
+    if (list.hidden) return;
+    const vv = window.visualViewport;
+    const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    const top = list.getBoundingClientRect().top;
+    list.style.maxHeight = Math.max(140, bottom - top - 12) + 'px';
+  }
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitList);
+  window.addEventListener('resize', fitList);
+  const sheetEl = document.getElementById('travelSheet');
+  if (sheetEl) sheetEl.addEventListener('transitionend', fitList);   // the sheet rising
+
   let active = null, timer = 0, ctrl = null, results = [];
   const inputs = ['fromInput', 'toInput', 'fromInput2'].map(id => document.getElementById(id)).filter(Boolean);
   const from = document.getElementById('fromInput');
@@ -125,7 +142,7 @@ export function wireSheetSearch() {
           <span class="rm-sug__dist">${fmtDistance(x.distance)}</span>
         </li>`).join('');
     }
-    if (active === input) { list.hidden = false; pushBack(); }
+    if (active === input) { list.hidden = false; list.scrollTop = 0; fitList(); setTimeout(fitList, 350); pushBack(); }
   }
 
   function query(input) {
