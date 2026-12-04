@@ -4,17 +4,24 @@
 // nearest first; tapping one fills the field and keeps its position (data-lat / data-lon /
 // data-id / data-kind on the input) for the journey search to come. While a field is
 // being typed in, the sheet rises to its top position so the list stays above the keyboard.
+// The list stays open while it is scrolled; it closes on a tap elsewhere, the phone's
+// back gesture, or a pick. From starts as "My location" (data-kind="here"); tapping it
+// empties it for typing, and an empty From goes back to "My location". A filled field
+// gets a cross on its right that empties it in one tap.
 // Called by app.js once the sheet is rendered (wireSheetSearch).
 
 import { searchPlaces, fmtDistance } from './search.js';
 import { modeGlyphUrl, MODE_ORDER } from './mapIcons.js';
 import { raiseSheet } from './sheet.js';
 
+export const MY_LOCATION = 'My location';
 const DEBOUNCE_MS = 300;   // wait for a pause in typing (Mapbox bills per request)
 const MIN_CHARS = 2;
 
 const ICON_PIN = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>`;
 const ICON_SHOP = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 7V6a5 5 0 0 1 10 0v1h3l-1 14H5L4 7h3Zm2 0h6V6a3 3 0 0 0-6 0v1Z"/></svg>`;
+
+const ICON_CLEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M7 7l10 10M17 7 7 17"/></svg>`;
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -51,8 +58,43 @@ export function wireSheetSearch() {
   finder.after(list);   // below the card, above Favourites
 
   let active = null, timer = 0, ctrl = null, results = [];
+  const inputs = ['fromInput', 'toInput', 'fromInput2'].map(id => document.getElementById(id)).filter(Boolean);
+  const from = document.getElementById('fromInput');
 
-  const close = () => { list.hidden = true; list.innerHTML = ''; results = []; };
+  const clearPlace = input => { for (const k of ['lat', 'lon', 'id', 'kind']) delete input.dataset[k]; };
+
+  // From's default: where the phone is (position taken when the journey is searched)
+  function setHere() {
+    if (!from) return;
+    from.value = MY_LOCATION;
+    clearPlace(from);
+    from.dataset.kind = 'here';
+    from.classList.add('is-here');
+    syncClear(from);
+  }
+
+  // Cross on the right of a filled field (not on "My location": tapping it empties it anyway)
+  function syncClear(input) {
+    const b = input.parentElement.querySelector('.rm-clear');
+    if (b) b.hidden = !input.value || input.dataset.kind === 'here';
+  }
+
+  // Phone's back gesture closes the list: one history entry while it is open (same URL,
+  // so app.js's hashchange routing does not react)
+  const pushBack = () => { if (!(history.state && history.state.rmSug)) history.pushState({ rmSug: 1 }, '', location.href); };
+  const popBack = () => { if (history.state && history.state.rmSug) history.back(); };
+  window.addEventListener('popstate', () => { if (!list.hidden || active) close(false); });
+
+  function close(fromCode = true) {
+    clearTimeout(timer);
+    if (ctrl) ctrl.abort();
+    list.hidden = true; list.innerHTML = ''; results = [];
+    const was = active;
+    active = null;
+    if (was && document.activeElement === was) was.blur();
+    if (from && !from.value.trim()) setHere();   // an empty From is "My location" again
+    if (fromCode) popBack();
+  }
 
   function render(items, input) {
     results = items;
@@ -67,15 +109,17 @@ export function wireSheetSearch() {
           <span class="rm-sug__dist">${fmtDistance(x.distance)}</span>
         </li>`).join('');
     }
-    list.hidden = document.activeElement !== input;
+    if (active === input) { list.hidden = false; pushBack(); }
   }
 
   function query(input) {
     clearTimeout(timer);
     if (ctrl) ctrl.abort();
     const q = input.value.trim();
-    delete input.dataset.lat; delete input.dataset.lon; delete input.dataset.id; delete input.dataset.kind;
-    if (q.length < MIN_CHARS) { close(); return; }
+    clearPlace(input);
+    input.classList.remove('is-here');
+    syncClear(input);
+    if (q.length < MIN_CHARS) { list.hidden = true; list.innerHTML = ''; results = []; return; }
     timer = setTimeout(() => {
       ctrl = new AbortController();
       const stopsOnly = input.id === 'fromInput2';   // View departures: stops only
@@ -94,27 +138,62 @@ export function wireSheetSearch() {
     input.dataset.lat = x.coords[1];
     input.dataset.id = x.id || '';
     input.dataset.kind = x.kind;
+    syncClear(input);
     close();
-    input.blur();
     input.dispatchEvent(new CustomEvent('rm-place', { bubbles: true, detail: x }));   // for later use
   }
 
-  for (const id of ['fromInput', 'toInput', 'fromInput2']) {
-    const input = document.getElementById(id);
-    if (!input) continue;
-    input.addEventListener('focus', () => { active = input; raiseSheet(); if (input.value.trim().length >= MIN_CHARS) query(input); });
+  for (const input of inputs) {
+    // field + cross in one box, in the input's grid cell
+    const box = document.createElement('span');
+    box.className = 'rm-field';
+    input.before(box);
+    box.appendChild(input);
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'rm-clear';
+    clear.setAttribute('aria-label', 'Clear');
+    clear.innerHTML = ICON_CLEAR;
+    clear.hidden = true;
+    box.appendChild(clear);
+    clear.addEventListener('pointerdown', e => e.preventDefault());   // keep the keyboard
+    clear.addEventListener('click', () => {
+      input.value = '';
+      clearPlace(input);
+      input.classList.remove('is-here');
+      syncClear(input);
+      list.hidden = true; list.innerHTML = ''; results = [];
+      input.focus();
+    });
+
+    input.addEventListener('focus', () => {
+      if (active && active !== input) close();
+      active = input;
+      raiseSheet();
+      if (input.dataset.kind === 'here') { input.value = ''; clearPlace(input); input.classList.remove('is-here'); syncClear(input); }
+      if (input.value.trim().length >= MIN_CHARS && !input.dataset.kind) query(input);
+    });
     input.addEventListener('input', () => query(input));
-    input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) { if (active === input) active = null; close(); } }, 150));
     input.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { close(); input.blur(); }
+      if (e.key === 'Escape') close();
       if (e.key === 'Enter' && results.length) { e.preventDefault(); choose(0); }
     });
   }
-  // pointerdown (not click): picks before the field loses focus and the list closes
-  list.addEventListener('pointerdown', e => {
+  setHere();
+
+  // A tap on an item picks it. click (not pointerdown): a finger that scrolls the list
+  // picks nothing, and the list stays open while the keyboard goes away.
+  list.addEventListener('click', e => {
     const li = e.target.closest('.rm-sug__item');
-    if (!li) return;
-    e.preventDefault();
-    choose(+li.dataset.i);
+    if (li) choose(+li.dataset.i);
   });
+
+  // A tap anywhere else (not the field being typed in, its cross, or the list) closes it
+  document.addEventListener('pointerdown', e => {
+    if (!active) return;
+    const t = e.target;
+    if (list.contains(t) || active.parentElement.contains(t)) return;
+    if (inputs.some(i => i.parentElement.contains(t))) return;   // another field: its focus handles it
+    close();
+  }, true);
 }

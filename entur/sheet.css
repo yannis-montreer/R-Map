@@ -65,3 +65,15 @@
 .sheet .rm-sug__name { font-size: 16px; color: #fffffe; }
 .sheet .rm-sug__sub { font-size: 13px; color: #8b8b95; }
 .sheet .rm-sug__dist { font-size: 13px; color: #b9b9c3; font-variant-numeric: tabular-nums; }
+
+/* Field + clear cross (entur/sheetSearch.js wraps each input in .rm-field) */
+.sheet .rm-field { grid-column: 2; display: flex; align-items: center; min-width: 0; }
+.sheet .rm-field .finder-input { flex: 1; min-width: 0; }
+.sheet .finder-input.is-here { color: #8db4fc; }   /* "My location" */
+.sheet .rm-clear {
+  flex: none; width: 30px; height: 30px; margin-left: 4px; padding: 0; border: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #44485a; color: #d6d6de; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.sheet .rm-clear[hidden] { display: none; }
+.sheet .rm-clear svg { width: 14px; height: 14px; }

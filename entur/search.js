@@ -76,7 +76,8 @@ async function fromMapbox(q, near, { signal }) {
       return {
         id: pr.mapbox_id, kind: 'poi', name: pr.name,
         sub: [(pr.poi_category || [])[0], pr.place_formatted].filter(Boolean).join(' · ')
-          .replace(/, Norway$/, ''),
+          .replace(/, Norway$/, '')
+          .replace(/\b\d{4} /g, ''),   // no postcodes ("0184 Oslo" → "Oslo")
         modes: [], coords: f.geometry.coordinates, source: 'mapbox',
       };
     });
