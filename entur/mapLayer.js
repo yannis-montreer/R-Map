@@ -12,7 +12,7 @@
 //   that line's vehicles show as a disc in the mode colour with a pointer for the
 //   direction of travel, line number on top, gliding between updates.
 // Selecting a stop opens a popup (lines + next departures). A line or departure in it,
-//   or a vehicle, draws that route in the mode colour; clicking empty map clears it.
+//   or a vehicle, draws that route in the mode colour; clicking empty map goes back (route off, previous view; then popup off).
 //
 // Colours: bus red, train dark blue, metro orange, boat purple, tram light blue.
 
@@ -46,6 +46,9 @@ const FAV_KEY = 'rmap.favouriteLines.v2';
 // Long press: on Android it fires with the system's own long-press (the "contextmenu"
 // event, the moment the phone buzzes; its delay follows Settings > Accessibility >
 // Touch & hold delay). iPhone sends no such event, so a timer stands in there.
+const IS_MAPLIBRE = typeof window !== 'undefined' && !!window.maplibregl && window.mapboxgl === window.maplibregl;   // test page
+// Tapping a line zooms out to show its route, but never further than this.
+const ROUTE_MIN_ZOOM = 12.5;
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
 const LONG_PRESS_MS = IS_ANDROID ? 1000 : 500;   // Android: only a backup for the event
 const loadFavs = () => { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || {}; } catch { return {}; } };
@@ -215,8 +218,11 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': ['get', 'colour'],
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3, 13, 5, 16, 8],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.5, 13, 2.5, 16, 4],
         'line-opacity': ['case', ['get', 'approximate'], 0.6, 0.95],
+        // Mapbox Standard lights custom lines with its (dark) light preset, which turned the
+        // route almost black; 1 = draw it in its own colour, like the stop dots.
+        ...(IS_MAPLIBRE ? {} : { 'line-emissive-strength': 1 }),
       },
     });
     map.addLayer({
@@ -398,7 +404,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
 
   function openPopup(lngLat, html, offset) {
     closePopup();
-    popup = new mapboxgl.Popup({ className: 'rm-popup', maxWidth: '320px', offset, focusAfterOpen: false })
+    popup = new mapboxgl.Popup({ className: 'rm-popup', maxWidth: '320px', offset, focusAfterOpen: false, closeOnClick: false })
       .setLngLat(lngLat).setHTML(html).addTo(map);
     popup.on('close', onPopupClosed);
     const el = popup.getElement();
@@ -423,7 +429,24 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     clearSelection();
   }
 
+  // The view before a route was shown, so a tap on empty map can go back to it.
+  let routeCam = null;
+  const camNow = () => ({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
+  function restoreCam() {
+    if (routeCam) map.easeTo({ ...routeCam, duration: 600 });
+    routeCam = null;
+  }
+
+  // Tap on empty map = "back": hide the route and return to the view before it (the stop
+  // popup stays open); with no route shown, close the popup.
+  function goBack() {
+    if (routeShown && selection && selection.kind === 'stop') { clearRoute(); restoreCam(); return; }
+    restoreCam();
+    clearSelection();
+  }
+
   function clearSelection() {
+    routeCam = null;
     selection = null;
     closePopup();
     clearRoute();
@@ -441,6 +464,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
 
   async function showRoute(load, { fit = true } = {}) {
     const token = ++routeToken;
+    const before = camNow();
     let r;
     try { r = await load(); } catch (e) { console.warn('[rmap] route:', e.message || e); return; }
     if (token !== routeToken || disposed || !r || !r.line.features.length) return;
@@ -462,13 +486,24 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     if (fit) {
       const b = new mapboxgl.LngLatBounds();
       for (const f of line.features) for (const c of f.geometry.coordinates) b.extend(c);
-      if (!b.isEmpty()) map.fitBounds(b, { padding: 50, maxZoom: 15, duration: 700 });
+      const cam = !b.isEmpty() && map.cameraForBounds(b, { padding: 50, maxZoom: 15 });
+      if (cam) {
+        if (!routeCam) routeCam = before;
+        // Long routes: stop at ROUTE_MIN_ZOOM, around the selected stop (or vehicle).
+        const anchor = popup && popup.getLngLat();
+        const clamped = cam.zoom < ROUTE_MIN_ZOOM;
+        map.easeTo({
+          center: clamped && anchor ? anchor : cam.center,
+          zoom: Math.max(cam.zoom, ROUTE_MIN_ZOOM), bearing: map.getBearing(), duration: 700,
+        });
+      }
     }
   }
 
   function selectStop(props, coordinates) {
     selection = { kind: 'stop', id: props.id, name: props.name };
     clearRoute();
+    routeCam = null;
     const mode = props.dotMode || props.mode || (props.modes || '').split(',')[0] || 'other';
     setData(SRC.pin, { type: 'FeatureCollection', features: [
       { type: 'Feature', geometry: { type: 'Point', coordinates }, properties: { mode } },
@@ -624,7 +659,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
 
   function onClick(e) {
     const hits = hitTest(e.point);
-    if (!hits.length) { clearSelection(); return; }
+    if (!hits.length) { goBack(); return; }
     const f = hits[0];
     const coords = f.geometry.coordinates.slice();
     switch (f.layer.id) {
