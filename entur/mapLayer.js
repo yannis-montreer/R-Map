@@ -166,6 +166,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   let routeToken = 0;
   let routeShown = false;
   let routeLineId = null;      // vehicles of this line are shown while its route is
+  let routeMode = null;        // mode of the route shown
   let routeSjId = null;        // ...or only this trip's vehicle, for a tapped departure
   let est = null;              // estimated position of that trip when it has no live GPS
   let prog = null;             // that trip's route, to grey out what the vehicle has covered
@@ -539,12 +540,14 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     routeShown = false;
     routeLineId = null;
     routeSjId = null;
+    routeMode = null;
     prog = null;
     stopEstimate();
     setData(SRC.routeLine, EMPTY());
     setData(SRC.routeStops, EMPTY());
     applyStopVisibility();
     if (selection && selection.compact) { selection.compact = null; renderStop(); }   // full card back
+    updatePin();
   }
 
   async function showRoute(load, { fit = true } = {}) {
@@ -566,6 +569,8 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     setData(SRC.routeStops, stopsOnRoute);
     routeShown = true;
     routeLineId = r.meta.lineId || null;
+    routeMode = mode;
+    updatePin();
     routeSjId = r.meta.serviceJourneyId || null;   // set for a departure, not for a whole line
     if (routeSjId) {
       const shape = line.features.length === 1 ? line.features[0].geometry.coordinates : null;
@@ -604,10 +609,9 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     selection = { kind: 'stop', id: props.id, name: props.name };
     clearRoute();
     routeCam = null;
-    const mode = props.dotMode || props.mode || (props.modes || '').split(',')[0] || 'other';
-    setData(SRC.pin, { type: 'FeatureCollection', features: [
-      { type: 'Feature', geometry: { type: 'Point', coordinates }, properties: { mode } },
-    ] });
+    selection.coords = coordinates;
+    selection.pinMode = props.dotMode || props.mode || (props.modes || '').split(',')[0] || 'other';
+    updatePin();
     openPopup(coordinates, `<div class="rm-pop"><div class="rm-pop__title">${esc(props.name)}</div><div class="rm-muted">Loading departures…</div></div>`, [0, -62]);
 
     const sel = selection;
@@ -632,10 +636,24 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
         <span class="rm-dep__dest">${esc(x.destination)}</span>
         <span class="rm-dep__time">${x.realtime ? '<i class="rm-live"></i>' : ''}${fmtDeparture(x.expected)}</span>`;
 
+  // The selected stop's pin shows the mode you are looking at: the route's when one is
+  // shown (bus 20 → bus pin, even at a tram + bus stop), else the open tab's.
+  function updatePin() {
+    if (!selection || selection.kind !== 'stop' || !selection.coords) return;
+    const tabMode = selection.tab && selection.tab !== 'fav' ? selection.tab : null;
+    const mode = (routeShown && routeMode) || tabMode || selection.pinMode || 'other';
+    if (selection.pinShown === mode) return;
+    selection.pinShown = mode;
+    setData(SRC.pin, { type: 'FeatureCollection', features: [
+      { type: 'Feature', geometry: { type: 'Point', coordinates: selection.coords }, properties: { mode } },
+    ] });
+  }
+
   /** (Re)draws the stop popup for the current selection and its tab. */
   function renderStop() {
     if (!popup || !selection || selection.kind !== 'stop' || !selection.details) return;
     const d = selection.details;
+    updatePin();
     // While a route shows, the small card is docked at the top of the map (CSS .is-docked)
     // instead of floating over the stop, so it never hides the route or the vehicle.
     if (selection.compact) popup.addClassName('is-docked'); else popup.removeClassName('is-docked');
@@ -708,6 +726,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       ${tab === 'fav' || tabLines.length < 2 ? '' : `<div class="rm-pop__lines">${lineBadges}</div>`}
       ${deps ? `<ul class="rm-deps">${deps}</ul>` : '<div class="rm-muted">No departures in the next 2 hours.</div>'}
     </div>`);
+    updatePin();   // the tab may have been chosen just now
     keepPopupInView();
   }
 
