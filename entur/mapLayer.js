@@ -661,13 +661,14 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
         : (order.length > 1 ? 'Other' : '');
       return `${head ? `<li class="rm-track">${esc(head)}</li>` : ''}${rows.map(row).join('')}`;
     }).join('');
-    const lineBadges = lines.filter(l => inTab(l.id, l.mode)).map(l =>
+    const tabLines = lines.filter(l => inTab(l.id, l.mode));
+    const lineBadges = tabLines.map(l =>
       badge(l.mode, l.publicCode, `data-line="${esc(l.id)}" data-lid="${esc(l.id)}" title="${esc(l.name || '')}"`)).join('');
 
     popup.setHTML(`<div class="rm-pop">
       <div class="rm-pop__title">${esc(d.name)}</div>
       <div class="rm-pop__modes">${tabs.map(tabBtn).join('')}</div>
-      ${tab === 'fav' ? '' : `<div class="rm-pop__lines">${lineBadges}</div>`}
+      ${tab === 'fav' || tabLines.length < 2 ? '' : `<div class="rm-pop__lines">${lineBadges}</div>`}
       ${deps ? `<ul class="rm-deps">${deps}</ul>` : '<div class="rm-muted">No departures in the next 2 hours.</div>'}
     </div>`);
   }
