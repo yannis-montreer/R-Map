@@ -73,3 +73,7 @@
   font: 600 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-variant-numeric: tabular-nums; pointer-events: none;
 }
+
+/* No pull-down-to-refresh (Chrome on Android, installed app included): dragging the map
+   or the sheet down at the top of the page must not reload it. */
+html, body { overscroll-behavior-y: none; }
