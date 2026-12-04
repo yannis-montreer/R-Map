@@ -191,8 +191,9 @@ function ensureLayers(map) {
     filter: ['==', ['geometry-type'], 'Point'],
     // (an absent property in a 'case' test made Mapbox fall back to plain black dots)
     paint: {
-      'circle-radius': ['match', ['get', 'kind'], 'terminal', 7, 'board', 5,
-        ['interpolate', ['linear'], ['zoom'], 11, 2.5, 15, 4]],
+      'circle-radius': ['interpolate', ['linear'], ['zoom'],   // zoom must be the top level in Mapbox
+        11, ['match', ['get', 'kind'], 'terminal', 7, 'board', 5, 2.5],
+        15, ['match', ['get', 'kind'], 'terminal', 7, 'board', 5, 4]],
       'circle-color': '#ffffff',
       'circle-stroke-color': ['match', ['get', 'kind'], 'terminal', '#1b1a21', ['get', 'colour']],
       'circle-stroke-width': ['match', ['get', 'kind'], 'terminal', 3, 'board', 2.5, 2],
