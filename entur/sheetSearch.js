@@ -7,7 +7,8 @@
 // The list stays open while it is scrolled; it closes on a tap elsewhere, the phone's
 // back gesture, or a pick. From starts as "My location" (data-kind="here"); tapping it
 // empties it for typing, and leaving it untouched brings "My location" back. A filled
-// field gets a cross on its right that empties it in one tap (also "My location").
+// field gets a cross on its right that empties it in one tap (on "My location" it acts
+// like tapping it: "My location" comes back if nothing is typed).
 // Text that was not picked from the list turns red once the list is closed (not valid).
 // The up/down button swaps From and To (moves one to the other if one is empty).
 // Called by app.js once the sheet is rendered (wireSheetSearch).
@@ -203,9 +204,11 @@ export function wireSheetSearch() {
     box.appendChild(clear);
     clear.addEventListener('pointerdown', e => e.preventDefault());   // keep the keyboard
     clear.addEventListener('click', () => {
+      const wasHere = input.dataset.kind === 'here';
       input.value = '';
       clearPlace(input);
-      delete input.dataset.wasHere;   // removed on purpose: stays empty
+      // like tapping "My location": it comes back if nothing is typed
+      if (wasHere) input.dataset.wasHere = '1'; else delete input.dataset.wasHere;
       input.classList.remove('is-here', 'is-invalid');
       syncClear(input);
       list.hidden = true; list.innerHTML = ''; results = [];

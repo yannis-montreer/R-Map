@@ -7,7 +7,8 @@
 // const CACHE_VERSION = 'rmap-v5'; // added (sheet fields: moving from To to From)
 // const CACHE_VERSION = 'rmap-v6'; // added (swap button, red text for unpicked places)
 // const CACHE_VERSION = 'rmap-v7'; // added (suggestions list scrolls)
-const CACHE_VERSION = 'rmap-v8'; // added (suggestions list scrolls with the keyboard down too)
+// const CACHE_VERSION = 'rmap-v8'; // added (suggestions list scrolls with the keyboard down too)
+const CACHE_VERSION = 'rmap-v9'; // added (cross on My location)
 
 const APP_SHELL = [
   './',
