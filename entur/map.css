@@ -96,3 +96,12 @@ html, body { overscroll-behavior-y: none; }
 /* Long press on lines must not select text or open the system menu */
 .rm-pop { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .rm-pop .is-hidden { display: none !important; }
+
+/* Departures: track headings, no visible scrollbar (still scrolls) */
+.rm-deps { scrollbar-width: none; margin-top: 6px; }
+.rm-deps::-webkit-scrollbar { display: none; }
+.rm-pop .rm-track {
+  display: block; padding: 8px 4px 3px; font-size: 12px; font-weight: 600;
+  color: #b9b9c3; text-transform: uppercase; letter-spacing: .04em;
+}
+.rm-track + .rm-dep { border-top: 0; }

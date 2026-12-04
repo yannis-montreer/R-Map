@@ -474,12 +474,31 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     const tabBtn = t => t === 'fav'
       ? `<button type="button" class="rm-fav" data-tab="fav" aria-pressed="${tab === 'fav'}" title="Favourites">${STAR}</button>`
       : `<button type="button" class="rm-mode" data-tab="${t}" aria-pressed="${tab === t}" title="${t}"><img src="${modeGlyphUrl(t)}" width="24" height="24" alt="${t}"></button>`;
-    const deps = d.departures.filter(x => inTab(x.lineId, x.mode)).map(x => `
+    // Departures grouped by track/platform (1, 2, … then B, C …), soonest first in each,
+    // and only the next departure of each line + destination.
+    const groups = new Map();
+    const sorted = d.departures.filter(x => inTab(x.lineId, x.mode))
+      .sort((a, b) => new Date(a.expected) - new Date(b.expected));
+    for (const x of sorted) {
+      const key = x.platform || '';
+      if (!groups.has(key)) groups.set(key, new Map());
+      const g = groups.get(key), k = x.lineId + '|' + x.destination;
+      if (!g.has(k)) g.set(k, x);
+    }
+    const order = [...groups.keys()].sort((a, b) =>
+      (a === '') - (b === '') || a.localeCompare(b, 'nb', { numeric: true }));
+    const track = (p, mode) => ['metro', 'rail'].includes(normalizeMode(mode)) ? `Track ${p}` : `Platform ${p}`;
+    const row = x => `
       <li class="rm-dep${x.cancelled ? ' is-cancelled' : ''}" data-sj="${esc(x.serviceJourneyId)}" data-lid="${esc(x.lineId)}" title="Show route">
         ${badge(x.mode, x.publicCode)}
-        <span class="rm-dep__dest">${esc(x.destination)}${x.platform ? `<span class="rm-muted"> · ${esc(x.platform)}</span>` : ''}</span>
+        <span class="rm-dep__dest">${esc(x.destination)}</span>
         <span class="rm-dep__time">${x.realtime ? '<i class="rm-live"></i>' : ''}${fmtDeparture(x.expected)}</span>
-      </li>`).join('');
+      </li>`;
+    const deps = order.map(p => {
+      const rows = [...groups.get(p).values()];
+      const head = p ? track(p, rows[0].mode) : (order.length > 1 ? 'Other' : '');
+      return `${head ? `<li class="rm-track">${esc(head)}</li>` : ''}${rows.map(row).join('')}`;
+    }).join('');
     const lineBadges = lines.filter(l => inTab(l.id, l.mode)).map(l =>
       badge(l.mode, l.publicCode, `data-line="${esc(l.id)}" data-lid="${esc(l.id)}" title="${esc(l.name || '')}"`)).join('');
 
@@ -487,7 +506,6 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       <div class="rm-pop__title">${esc(d.name)}</div>
       <div class="rm-pop__modes">${tabs.map(tabBtn).join('')}</div>
       <div class="rm-pop__lines">${lineBadges}</div>
-      <div class="rm-pop__h">Departures</div>
       ${deps ? `<ul class="rm-deps">${deps}</ul>` : '<div class="rm-muted">No departures in the next 2 hours.</div>'}
     </div>`);
   }
