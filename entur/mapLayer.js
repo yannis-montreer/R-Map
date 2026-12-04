@@ -24,17 +24,26 @@ import {
   normalizeMode, modeColour, makeIcon, modeGlyphUrl, PIXEL_RATIO, MODE_ORDER, PILL_HALF_HEIGHT,
 } from './mapIcons.js';
 
-// Favourite lines per stop, kept on this device: { [stopId]: [lineId, …] }.
-const FAV_KEY = 'rmap.favouriteLines';
+// Favourite lines per stop, kept on this device: { [stopId]: [entry, …] }, where an entry
+// is a whole line ("RUT:Line:2", from its badge) or one direction of it, i.e. the line on
+// one track ("RUT:Line:2@1", from a departure row).
+const FAV_KEY = 'rmap.favouriteLines.v2';
 const LONG_PRESS_MS = 1000;
 const loadFavs = () => { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || {}; } catch { return {}; } };
 const favLines = stopId => loadFavs()[stopId] || [];
-/** Adds or removes a favourite line at a stop; returns true when it was added. */
-function toggleFavLine(stopId, lineId) {
+const favLineId = entry => entry.split('@')[0];
+/** Adds or removes a favourite at a stop; returns true when it was added.
+ *  A row press (entry with a track) also clears a whole-line favourite of that line, and a
+ *  badge press clears every entry of the line, so a press always undoes what it shows. */
+function toggleFavLine(stopId, entry) {
   const favs = loadFavs();
   const list = favs[stopId] || [];
-  const added = !list.includes(lineId);
-  favs[stopId] = added ? [...list, lineId] : list.filter(id => id !== lineId);
+  const lineId = favLineId(entry);
+  const covered = list.includes(entry) || list.includes(lineId) ||
+    (entry === lineId && list.some(e => favLineId(e) === lineId));
+  const added = !covered;
+  favs[stopId] = added ? [...list, entry]
+    : list.filter(e => entry === lineId ? favLineId(e) !== lineId : e !== entry && e !== lineId);
   if (!favs[stopId].length) delete favs[stopId];
   try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch { /* storage full or blocked */ }
   return added;
@@ -464,12 +473,13 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     const shown = l => l.ruter || normalizeMode(l.mode) === 'rail';   // Ruter lines + trains
     const lines = d.lines.filter(shown).length ? d.lines.filter(shown) : d.lines;
     const modes = sortModes(lines.map(l => l.mode));
-    const favs = favLines(selection.id).filter(id => lines.some(l => l.id === id));
+    const favs = favLines(selection.id).filter(e => lines.some(l => l.id === favLineId(e)));
+    const isFavDep = x => favs.includes(x.lineId) || favs.includes(`${x.lineId}@${x.platform || ''}`);
     // Tabs: the star (only with favourite lines here), then one per mode.
     const tabs = [...(favs.length ? ['fav'] : []), ...modes];
     if (!tabs.includes(selection.tab)) selection.tab = tabs[0];
     const tab = selection.tab;
-    const inTab = (lineId, mode) => tab === 'fav' ? favs.includes(lineId) : normalizeMode(mode) === tab;
+    const inTab = (lineId, mode) => tab === 'fav' ? favs.some(e => favLineId(e) === lineId) : normalizeMode(mode) === tab;
 
     const tabBtn = t => t === 'fav'
       ? `<button type="button" class="rm-fav" data-tab="fav" aria-pressed="${tab === 'fav'}" title="Favourites">${STAR}</button>`
@@ -477,7 +487,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     // Departures grouped by track/platform (1, 2, … then B, C …), soonest first in each,
     // and only the next departure of each line + destination.
     const groups = new Map();
-    const sorted = d.departures.filter(x => inTab(x.lineId, x.mode))
+    const sorted = d.departures.filter(x => tab === 'fav' ? isFavDep(x) : inTab(x.lineId, x.mode))
       .sort((a, b) => new Date(a.expected) - new Date(b.expected));
     for (const x of sorted) {
       const key = x.platform || '';
@@ -489,7 +499,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       (a === '') - (b === '') || a.localeCompare(b, 'nb', { numeric: true }));
     const track = (p, mode) => ['metro', 'rail'].includes(normalizeMode(mode)) ? `Track ${p}` : `Platform ${p}`;
     const row = x => `
-      <li class="rm-dep${x.cancelled ? ' is-cancelled' : ''}" data-sj="${esc(x.serviceJourneyId)}" data-lid="${esc(x.lineId)}" title="Show route">
+      <li class="rm-dep${x.cancelled ? ' is-cancelled' : ''}" data-sj="${esc(x.serviceJourneyId)}" data-lid="${esc(`${x.lineId}@${x.platform || ''}`)}" title="Show route">
         ${badge(x.mode, x.publicCode)}
         <span class="rm-dep__dest">${esc(x.destination)}</span>
         <span class="rm-dep__time">${x.realtime ? '<i class="rm-live"></i>' : ''}${fmtDeparture(x.expected)}</span>
