@@ -121,5 +121,11 @@ html, body { overscroll-behavior-y: none; }
 .rm-pop--compact { min-width: 0; cursor: pointer; }
 .rm-pop__route { display: flex; align-items: center; gap: 8px; margin-top: 6px; white-space: nowrap; }
 .rm-pop__route span { max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
-.rm-pop__live { margin-top: 6px; font-size: 12px; color: #b9b9c3; }
-.rm-est { display: inline-block; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #f5c04a; margin-right: 6px; vertical-align: middle; box-sizing: border-box; }
+/* Small card docked at the top of the map while a route shows (below the info button
+   and the zoom readout), instead of floating over the stop. */
+.rm-popup.is-docked {
+  transform: none !important; top: 58px !important; left: 0 !important; right: 0;
+  margin: 0 auto; width: max-content; max-width: calc(100% - 24px) !important;
+}
+.rm-popup.is-docked .mapboxgl-popup-tip,
+.rm-popup.is-docked .maplibregl-popup-tip { display: none; }

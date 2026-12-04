@@ -48,12 +48,6 @@ const FAV_KEY = 'rmap.favouriteLines.v2';
 // event, the moment the phone buzzes; its delay follows Settings > Accessibility >
 // Touch & hold delay). iPhone sends no such event, so a timer stands in there.
 const IS_MAPLIBRE = typeof window !== 'undefined' && !!window.maplibregl && window.mapboxgl === window.maplibregl;   // test page
-const LIVE_TEXT = {
-  live: '<i class="rm-live"></i>Live position',
-  estimate: '<i class="rm-est"></i>Estimated position',
-  waiting: '<i class="rm-est"></i>Estimated position · not departed yet',
-  none: 'No position',
-};
 // Tapping a line zooms out to show its route, but never further than this.
 const ROUTE_MIN_ZOOM = 12.5;
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
@@ -427,12 +421,6 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     }
     setData(SRC.vehicles, fc);
 
-    // Small stop card on a departure's route: say whether that trip has a live position.
-    const c = selection && selection.compact;
-    if (c && routeSjId) {
-      const status = live ? 'live' : guess ? (guess.state === 'waiting' ? 'waiting' : 'estimate') : 'none';
-      if (c.live !== status) { c.live = status; renderStop(); }
-    }
 
     if (selection && selection.kind === 'vehicle') {
       if (!selected) clearSelection();              // vehicle went stale and was dropped
@@ -539,7 +527,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     applyStopVisibility();
     // The full card would hide the route: shrink it to the stop name + the line shown.
     if (selection && selection.kind === 'stop' && selection.details) {
-      selection.compact = { sj: routeSjId, live: null, mode, code: r.meta.publicCode, dest: selection.pendingDest || r.meta.name || '' };
+      selection.compact = { mode, code: r.meta.publicCode, dest: selection.pendingDest || r.meta.name || '' };
       renderStop();
     }
 
@@ -586,12 +574,14 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   function renderStop() {
     if (!popup || !selection || selection.kind !== 'stop' || !selection.details) return;
     const d = selection.details;
+    // While a route shows, the small card is docked at the top of the map (CSS .is-docked)
+    // instead of floating over the stop, so it never hides the route or the vehicle.
+    if (selection.compact) popup.addClassName('is-docked'); else popup.removeClassName('is-docked');
     if (selection.compact) {
       const c = selection.compact;
       popup.setHTML(`<div class="rm-pop rm-pop--compact" data-expand="1" title="Show departures">
         <div class="rm-pop__title">${esc(d.name)}</div>
         <div class="rm-pop__route">${badge(c.mode, c.code)}<span>${esc(c.dest)}</span></div>
-        ${c.sj && c.live != null ? `<div class="rm-pop__live">${LIVE_TEXT[c.live] || ''}</div>` : ''}
       </div>`);
       return;
     }
