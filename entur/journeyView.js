@@ -365,6 +365,7 @@ export function wireJourney() {
     if (sel != null) drawTrip(map(), null);
     sel = null;
     opts.hidden = false;
+    document.body.classList.remove('rm-trip-on');
     box.hidden = true;
   }
   function clear() {
@@ -461,6 +462,7 @@ export function wireJourney() {
     sel = sel === id ? null : id;   // tap again: off the map
     // a trip on the map: fold away Departure / Filter (and their panels) to give the list room
     opts.hidden = sel != null;
+    document.body.classList.toggle('rm-trip-on', sel != null);   // the greeting folds away too (entur/sheet.css)
     if (sel != null) { timePanel.hidden = true; filterPanel.hidden = true; }
     fitSoon();
     for (const el of box.querySelectorAll('.rm-jr__item')) el.classList.toggle('is-selected', +el.dataset.i === sel);
@@ -477,6 +479,7 @@ export function wireJourney() {
     const tab = e.target.closest('.finder__tab');
     if (!tab) return;
     onJourneyTab = tab.dataset.tab === 'journey';
+    document.body.classList.toggle('rm-trip-on', onJourneyTab && sel != null);   // greeting back on View departures
     if (!onJourneyTab) box.hidden = true;
     else if (box.innerHTML) { box.hidden = false; fitSoon(); }
   });

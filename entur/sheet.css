@@ -88,6 +88,7 @@
 .sheet .finder { grid-template-columns: minmax(0, 1fr); }   /* a long "Departure: …" must not widen the card */
 .sheet .rm-jopt--filter { flex: none; }
 .sheet .rm-jopts[hidden] { display: none; }
+body.rm-trip-on .sheet__greeting { display: none; }   /* a trip is on the map: room for the list */
 .sheet .rm-jopts__row { display: flex; gap: 10px; }
 .sheet .rm-jopt {
   height: 42px; border: 0; border-radius: 21px; padding: 0 16px;

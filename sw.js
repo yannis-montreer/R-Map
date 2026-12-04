@@ -15,7 +15,8 @@
 // const CACHE_VERSION = 'rmap-v13'; // added (Find journey: time, filter, walk / bike cards)
 // const CACHE_VERSION = 'rmap-v14'; // added (walk as a low button, no bike, card no longer too wide)
 // const CACHE_VERSION = 'rmap-v15'; // added (stops along the chosen trip, Departure / Filter fold away)
-const CACHE_VERSION = 'rmap-v16'; // added (trip dots drawn again)
+// const CACHE_VERSION = 'rmap-v16'; // added (trip dots drawn again)
+const CACHE_VERSION = 'rmap-v17'; // added (greeting hidden while a trip is shown)
 
 const APP_SHELL = [
   './',
