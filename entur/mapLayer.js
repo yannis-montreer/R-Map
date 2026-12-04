@@ -164,6 +164,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
   let routeToken = 0;
   let routeShown = false;
   let routeLineId = null;      // vehicles of this line are shown while its route is
+  let routeSjId = null;        // ...or only this trip's vehicle, for a tapped departure
 
   const stops = createStopsService({
     minZoom: minStopZoom,
@@ -349,7 +350,9 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     for (const id of STOP_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
     // Vehicles only with a selection: the selected line's vehicles, plus the selected vehicle.
     const selectedId = selection && selection.kind === 'vehicle' ? selection.id : '';
-    const filter = ['any', ['==', ['get', 'lineRef'], routeLineId || ''], ['==', ['id'], selectedId]];
+    const onRoute = routeSjId ? ['==', ['get', 'serviceJourneyId'], routeSjId]
+      : ['==', ['get', 'lineRef'], routeLineId || ''];
+    const filter = ['any', onRoute, ['==', ['id'], selectedId]];
     for (const id of VEHICLE_LAYERS) {
       if (!map.getLayer(id)) continue;
       map.setLayoutProperty(id, 'visibility', routeShown || selectedId ? 'visible' : 'none');
@@ -457,6 +460,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     routeToken++;
     routeShown = false;
     routeLineId = null;
+    routeSjId = null;
     setData(SRC.routeLine, EMPTY());
     setData(SRC.routeStops, EMPTY());
     applyStopVisibility();
@@ -482,6 +486,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     setData(SRC.routeStops, stopsOnRoute);
     routeShown = true;
     routeLineId = r.meta.lineId || null;
+    routeSjId = r.meta.serviceJourneyId || null;   // set for a departure, not for a whole line
     applyStopVisibility();
     // The full card would hide the route: shrink it to the stop name + the line shown.
     if (selection && selection.kind === 'stop' && selection.details) {
