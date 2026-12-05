@@ -89,6 +89,7 @@
 .sheet .rm-jopt--filter { flex: none; }
 .sheet .rm-jopts[hidden] { display: none; }
 body.rm-trip-on .sheet__greeting { display: none; }   /* a trip is on the map: room for the list */
+body.rm-results-on .sheet__greeting, body.rm-results-on .finder__tabs { display: none; }   /* trips listed */
 .sheet .rm-jopts__row { display: flex; gap: 10px; }
 .sheet .rm-jopt {
   height: 42px; border: 0; border-radius: 21px; padding: 0 16px;

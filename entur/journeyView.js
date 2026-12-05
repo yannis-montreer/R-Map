@@ -356,7 +356,11 @@ export function wireJourney() {
   let onJourneyTab = true;
 
   const map = () => window.__travelMap;
-  const show = html => { box.innerHTML = html; box.hidden = !onJourneyTab; fitSoon(); };
+  // Trips listed: the greeting and the Find journey / View departures tabs fold away (entur/sheet.css)
+  // until a field is emptied or the other tab is open
+  let resultsOn = false;
+  const syncResults = () => document.body.classList.toggle('rm-results-on', resultsOn && onJourneyTab);
+  const show = html => { box.innerHTML = html; box.hidden = !onJourneyTab; resultsOn = true; syncResults(); fitSoon(); };
   const selTrip = () => (sel === 'walk' ? walk : sel === 'bike' ? bike : sel != null ? trips[sel] : null);
 
   // A field is being edited: hide the results (kept, in case the same search comes back)
@@ -399,7 +403,11 @@ export function wireJourney() {
 
   async function search(force = false) {
     const f = fieldPlace(fromEl), t = fieldPlace(toEl);
-    if (!f || !t) { hide(); return; }
+    if (!f || !t) {
+      hide();
+      if (!fromEl.value.trim() || !toEl.value.trim()) { resultsOn = false; syncResults(); }   // not while typing
+      return;
+    }
     const k = [placeKey(f), placeKey(t), when.arriveBy, when.at, [...modes].join()].join('>');
     if (!force && k === key && (trips.length || walk) && Date.now() - at < FRESH_MS) { render(); return; }
     clear();
@@ -480,6 +488,7 @@ export function wireJourney() {
     if (!tab) return;
     onJourneyTab = tab.dataset.tab === 'journey';
     document.body.classList.toggle('rm-trip-on', onJourneyTab && sel != null);   // greeting back on View departures
+    syncResults();
     if (!onJourneyTab) box.hidden = true;
     else if (box.innerHTML) { box.hidden = false; fitSoon(); }
   });
