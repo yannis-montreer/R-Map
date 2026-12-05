@@ -1,6 +1,7 @@
 // R-Map — Oslo public transport map (Mapbox GL + Entur open data)
 import { sheetGreeting, SHEET_TEXT, SWAP_BUTTON_HTML } from './entur/sheet.js'; // added
 import { wireSheetSearch } from './entur/sheetSearch.js'; // added
+import { createTravelMap } from './entur/travelMap.js'; // added
 
 // ── PWA: register service worker (skipped inside Cordova) ──────────────────
 if (!window.cordova && 'serviceWorker' in navigator) {
@@ -193,62 +194,63 @@ function renderTravel(){
     disableOverscroll: true,
     afterRender(){
 
-        // If mapboxgl is not available, do not try to create a map
-        if (!window.mapboxgl) {
-          console.error('Mapbox GL JS not available; skipping map init');
-          return;
-        }
+        // // If mapboxgl is not available, do not try to create a map
+        // if (!window.mapboxgl) {
+          // console.error('Mapbox GL JS not available; skipping map init');
+          // return;
+        // }
 
-        const map = new mapboxgl.Map({
-          container: 'travelMap',
-          style: 'mapbox://styles/yannorth/cmhw4pl95004901sf7wvcf9gl',
-          center: [10.7397, 59.9036],
-          zoom: 12,
-          pitch: 0,
-          attributionControl: false
-        });
+        // const map = new mapboxgl.Map({
+          // container: 'travelMap',
+          // style: 'mapbox://styles/yannorth/cmhw4pl95004901sf7wvcf9gl',
+          // center: [10.7397, 59.9036],
+          // zoom: 12,
+          // pitch: 0,
+          // attributionControl: false
+        // });
 
-      // Optional Geolocation control
-      const geo = new mapboxgl.GeolocateControl({
-        positionOptions: { enableHighAccuracy: true },
-        trackUserLocation: true,
-        showUserHeading: true,
-        showUserLocation: true
-      });
-      map.addControl(geo, 'top-right');
+      // // Optional Geolocation control
+      // const geo = new mapboxgl.GeolocateControl({
+        // positionOptions: { enableHighAccuracy: true },
+        // trackUserLocation: true,
+        // showUserHeading: true,
+        // showUserLocation: true
+      // });
+      // map.addControl(geo, 'top-right');
 
-      // Store map reference for padding updates, then set initial padding
-      window.__travelMap = map;
-      map.on('load', () => {
-        // Initial sheet offset is 52vh — center map in the visible top portion
-        updateMapPadding(52, false);
-        try { geo.trigger(); } catch (e) { /* ignore if permissions not granted yet */ }
-      });
+      // // Store map reference for padding updates, then set initial padding
+      // window.__travelMap = map;
+      // map.on('load', () => {
+        // // Initial sheet offset is 52vh — center map in the visible top portion
+        // updateMapPadding(52, false);
+        // try { geo.trigger(); } catch (e) { /* ignore if permissions not granted yet */ }
+      // });
 
-      // Inject custom map control buttons (Layers + Target) — all platforms
-      {
-        const travelRoot = document.querySelector('.travel-root');
-        if (travelRoot && !document.getElementById('iosMapControls')) {
-          const ctrl = document.createElement('div');
-          ctrl.id = 'iosMapControls';
-          ctrl.className = 'ios-map-controls';
-          ctrl.innerHTML = `
-            <button class="ios-map-btn" id="iosLayersBtn" aria-label="Layers">
-              <img src="icons/Layers_IOS.svg" width="20" height="20">
-            </button>
-            <button class="ios-map-btn" id="iosTargetBtn" aria-label="My location">
-              <img src="icons/target_IOS.svg" width="20" height="20">
-            </button>
-          `;
-          travelRoot.appendChild(ctrl);
-          document.getElementById('iosTargetBtn').addEventListener('click', () => {
-            try { geo.trigger(); } catch (e) {}
-          });
-          // Set initial position matching the default sheet offset (52vh)
-          ctrl.style.top = 'calc(52vh - 220px)';
-          ctrl.style.display = 'flex';
-        }
-      }
+      // // Inject custom map control buttons (Layers + Target) — all platforms
+      // {
+        // const travelRoot = document.querySelector('.travel-root');
+        // if (travelRoot && !document.getElementById('iosMapControls')) {
+          // const ctrl = document.createElement('div');
+          // ctrl.id = 'iosMapControls';
+          // ctrl.className = 'ios-map-controls';
+          // ctrl.innerHTML = `
+            // <button class="ios-map-btn" id="iosLayersBtn" aria-label="Layers">
+              // <img src="icons/Layers_IOS.svg" width="20" height="20">
+            // </button>
+            // <button class="ios-map-btn" id="iosTargetBtn" aria-label="My location">
+              // <img src="icons/target_IOS.svg" width="20" height="20">
+            // </button>
+          // `;
+          // travelRoot.appendChild(ctrl);
+          // document.getElementById('iosTargetBtn').addEventListener('click', () => {
+            // try { geo.trigger(); } catch (e) {}
+          // });
+          // // Set initial position matching the default sheet offset (52vh)
+          // ctrl.style.top = 'calc(52vh - 220px)';
+          // ctrl.style.display = 'flex';
+        // }
+      // }
+      createTravelMap({ onLoad: () => updateMapPadding(52, false) }); // added (the map now lives in entur/travelMap.js; opens on the last known position)
 
 
       // --- Android touch-only bottom-sheet drag with safe click threshold ---
