@@ -619,12 +619,49 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
     fetchStopDetails(props.id, { departures: 200 }).then(d => {
       if (selection !== sel || !popup) return;
       sel.details = d || { id: props.id, name: props.name, lines: [], departures: [] };
+      sel.fetchedAt = Date.now();
       renderStop();
     }).catch(e => {
       if (selection !== sel || !popup) return;
       popup.setHTML(`<div class="rm-pop"><div class="rm-pop__title">${esc(props.name)}</div><div class="rm-muted">Could not load departures.</div></div>`);
       console.warn('[rmap] stop details:', e.message || e);
     });
+  }
+
+  // Live times while a stop card is open, so it can be watched without touching the phone:
+  // the minutes count down every 15 s, and the departures (live delays, gone ones) are
+  // fetched again every 30 s. Paused while the app is in the background.
+  const LIVE_TICK_MS = 15000, LIVE_FETCH_MS = 30000;
+  setInterval(() => liveTick(false), LIVE_TICK_MS);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) liveTick(true); });
+
+  function liveTick(force) {
+    if (document.hidden || !popup || !selection || selection.kind !== 'stop' || !selection.details) return;
+    const sel = selection;
+    // count down in place (no redraw: a scroll or swipe in progress is not disturbed)
+    for (const li of popup.getElement().querySelectorAll('li[data-rk]')) {
+      const list = sel.rows && sel.rows.get(li.dataset.rk);
+      const t = li.querySelector('.rm-dep__time');
+      if (!list || !t) continue;
+      const x = list[Math.min((sel.rowIdx || {})[li.dataset.rk] || 0, list.length - 1)];
+      t.innerHTML = `${x.realtime ? '<i class="rm-live"></i>' : ''}${fmtDeparture(x.expected)}`;
+    }
+    if (sel.fetching || (!force && Date.now() - (sel.fetchedAt || 0) < LIVE_FETCH_MS)) return;
+    sel.fetching = true;
+    fetchStopDetails(sel.id, { departures: 200 }).then(d => {
+      sel.fetching = false;
+      if (selection !== sel || !popup || !d) return;
+      sel.details = d;
+      sel.fetchedAt = Date.now();
+      if (swipe || pressTimer || pressArmed) return;   // a finger on the card: next round
+      const box = popup.getElement().querySelector('.rm-deps');
+      const top = box ? box.scrollTop : 0;
+      sel.quiet = true;
+      renderStop();
+      sel.quiet = false;
+      const box2 = popup && popup.getElement().querySelector('.rm-deps');
+      if (box2) box2.scrollTop = top;
+    }).catch(e => { sel.fetching = false; console.warn('[rmap] stop refresh:', e.message || e); });
   }
 
   // A departure row's parts (also used to swap a row in place when it is swiped).
@@ -727,7 +764,7 @@ export function attachTransitLayers(map, { vehicleFilter = VEHICLE_FILTER, minSt
       ${deps ? `<ul class="rm-deps">${deps}</ul>` : '<div class="rm-muted">No departures in the next 2 hours.</div>'}
     </div>`);
     updatePin();   // the tab may have been chosen just now
-    keepPopupInView();
+    if (!selection.quiet) keepPopupInView();   // not on a live refresh: the map stays where you put it
   }
 
   function vehicleHtml(p) {
