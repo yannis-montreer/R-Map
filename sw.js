@@ -18,7 +18,8 @@
 // const CACHE_VERSION = 'rmap-v16'; // added (trip dots drawn again)
 // const CACHE_VERSION = 'rmap-v17'; // added (greeting hidden while a trip is shown)
 // const CACHE_VERSION = 'rmap-v18'; // added (greeting and tabs hidden while trips are listed)
-const CACHE_VERSION = 'rmap-v19'; // added (map in entur/travelMap.js, opens on the last position)
+// const CACHE_VERSION = 'rmap-v19'; // added (map in entur/travelMap.js, opens on the last position)
+const CACHE_VERSION = 'rmap-v20'; // added (trip chips on one line)
 
 const APP_SHELL = [
   './',

@@ -154,29 +154,30 @@ body.rm-results-on .sheet__greeting, body.rm-results-on .finder__tabs { display:
   display: flex; flex-direction: row; align-items: center; gap: 10px;   /* styles.css sets its own list layout */
   background: #2d2c36; border-radius: 16px; padding: 14px 16px; cursor: pointer;
   border: 2px solid transparent; -webkit-tap-highlight-color: transparent;
+  position: relative;   /* the duration sits top right, so the chips get the full width */
 }
 .sheet .rm-jr__item:active { background: #33323d; }
 .sheet .rm-jr__item.is-selected { border-color: #8db4fc; }
 .sheet .rm-jr__main { flex: 1; min-width: 0; }
-.sheet .rm-jr__times { font-size: 18px; color: #fffffe; font-variant-numeric: tabular-nums; }
+.sheet .rm-jr__times { font-size: 18px; color: #fffffe; font-variant-numeric: tabular-nums; padding-right: 110px; }
 .sheet .rm-jr__planned { font-size: 15px; color: #b9b9c3; margin-top: 1px; font-variant-numeric: tabular-nums; }
-.sheet .rm-jr__legs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.sheet .rm-jr__legs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }   /* 2 rides fit one line; more wrap */
 .sheet .rm-jr__dur {
   flex: none; display: inline-flex; align-items: center; gap: 8px; font-size: 17px; color: #fffffe;
-  align-self: flex-end; margin-bottom: 9px;
+  position: absolute; top: 14px; right: 16px; line-height: 24px;
 }
 .sheet .rm-jr__notice {
   width: 18px; height: 18px; border-radius: 50%; background: #f5a623; color: #1b1a21;
   font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
 }
 .sheet .rm-chip {
-  height: 38px; padding: 0 10px; border-radius: 9px; color: #fff;
-  display: inline-flex; align-items: center; gap: 5px; font-size: 17px; font-weight: 700;
+  height: 34px; padding: 0 8px; border-radius: 8px; color: #fff;
+  display: inline-flex; align-items: center; gap: 4px; font-size: 16px; font-weight: 700;
 }
-.sheet .rm-chip img { width: 22px; height: 22px; }
-.sheet .rm-chip--walk { background: #4a4a55; color: #fffffe; font-weight: 500; gap: 1px; }
-.sheet .rm-chip--walk svg { width: 20px; height: 20px; }
-.sheet .rm-chip--walk sup { font-size: 12px; align-self: flex-start; margin-top: 6px; }
+.sheet .rm-chip img { width: 20px; height: 20px; }
+.sheet .rm-chip--walk { background: #4a4a55; color: #fffffe; font-weight: 500; gap: 1px; padding: 0 6px 0 4px; }
+.sheet .rm-chip--walk svg { width: 18px; height: 18px; }
+.sheet .rm-chip--walk sup { font-size: 12px; align-self: flex-start; margin-top: 5px; }
 .sheet .rm-jr__msg { background: #2d2c36; border-radius: 16px; padding: 14px; color: #b9b9c3; }
 .sheet .rm-jr__more {
   display: block; width: 100%; margin-top: 10px; padding: 12px; border: 0; border-radius: 14px;
